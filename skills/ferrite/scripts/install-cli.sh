@@ -81,7 +81,7 @@ fi
 DEST="$BIN_DIR/ferrite"
 RECEIPT="$BIN_DIR/.ferrite-plugin-receipt"
 if [ -x "$DEST" ] && [ "$FORCE" -eq 0 ]; then
-  INSTALLED=$($DEST --version 2>/dev/null | awk 'NR == 1 { print $2 }')
+  INSTALLED=$("$DEST" --version 2>/dev/null | awk 'NR == 1 { print $2 }')
   if [ "$INSTALLED" = "$VERSION" ]; then
     if ! "$DEST" add --help >/dev/null 2>&1; then
       printf 'ferrite installer: %s has version %s but lacks the required command surface; rerun with --force to replace it\n' \
@@ -107,7 +107,7 @@ if [ ! -f "$TMP_DIR/ferrite" ] || [ -L "$TMP_DIR/ferrite" ]; then
   printf '%s\n' 'ferrite installer: archive does not contain a regular ferrite binary' >&2
   exit 70
 fi
-ACTUAL_VERSION=$($TMP_DIR/ferrite --version 2>/dev/null | awk 'NR == 1 { print $2 }')
+ACTUAL_VERSION=$("$TMP_DIR/ferrite" --version 2>/dev/null | awk 'NR == 1 { print $2 }')
 if [ "$ACTUAL_VERSION" != "$VERSION" ]; then
   printf 'ferrite installer: artifact version %s does not match pinned version %s\n' \
     "${ACTUAL_VERSION:-unknown}" "$VERSION" >&2

@@ -8,7 +8,7 @@ if ! command -v ferrite >/dev/null 2>&1; then
 fi
 
 CLI_PATH=$(command -v ferrite)
-ACTUAL_VERSION=$($CLI_PATH --version 2>/dev/null | awk 'NR == 1 { print $2 }')
+ACTUAL_VERSION=$("$CLI_PATH" --version 2>/dev/null | awk 'NR == 1 { print $2 }')
 if [ "$ACTUAL_VERSION" != "$EXPECTED_VERSION" ]; then
   printf '{"status":"version_mismatch","compatible":false,"expected":"%s","actual":"%s","path":"%s"}\n' \
     "$EXPECTED_VERSION" "$ACTUAL_VERSION" "$CLI_PATH"

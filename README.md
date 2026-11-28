@@ -98,7 +98,7 @@ Read the Ferrite setup document at https://docs.ferrite.cloud/agent-setup/SKILL.
 
 Ferrite bills a prepaid balance at metered rates with no plan fees and no seat fees, and quotes the deploy fee and monthly projection before you ship. A small always-on application costs about $8 a month.
 
-A trial gets $5 of credit, enough to run an app or a few for 48 hours, with no account and no card. After 48 hours its apps go offline unless the person signs in, which keeps the account and its apps; more credit is bought in the Dashboard. When a prepaid balance reaches zero, running applications stop and remain recoverable for 30 days before permanent deletion.
+A trial gets $5 of credit, enough to run an app or a few for 48 hours, with no account and no card. After 48 hours its apps go offline unless the person signs in, which keeps the account and its apps. When a prepaid balance reaches zero, running applications stop and remain recoverable for 30 days before permanent deletion.
 
 ## What this plugin runs, sends and fetches
 
