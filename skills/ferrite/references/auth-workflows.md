@@ -1,8 +1,14 @@
 # Auth workflows
 
-User sign-in for an application is handled by the `auth` source package, vendored directly into your crate and invoked from your own request handler. Which routes require a signed-in user is a product decision: a storefront catalogue stays public while account and checkout views do not, and an app with no user accounts needs no sign-in. Ferrite Core does not provide platform-managed auth (no `auth` manifest field, no `/_ferrite/auth` routes, and no gateway-injected identity header), and `ferrite auth` is a retired verb that directs you here. Keep authentication separate from application roles, ownership, and business authorization. Run all commands from the directory holding `ferrite.json`.
+User sign-in for an application is handled by the `auth` source package, vendored directly into your crate and invoked from your own request handler. Which routes require a signed-in user is a product decision: a storefront catalogue stays public while account and checkout views do not, and an app with no user accounts needs no sign-in. On upstream Core, the application handler enforces sign-in and verifies identity. The retired `ferrite auth` command directs you here. Keep authentication separate from application roles, ownership, and business authorization. Run all commands from the directory holding `ferrite.json`.
 
-## Install and wire
+## Private starters
+
+With CLI 0.1.48 or later, the default upstream webapp, page-app, Alloy and Rsx starters require Ferrite managed sign-in. They include the auth package. Run `ferrite check`, `ferrite test` and `ferrite deploy`. Claim a trial if needed, then sign in as the account owner. Configure group access in Dashboard settings. The CLI pins the Dashboard’s public signing keys and the app’s HTTPS origin. The app creates its session key on first use. This path requires no GitHub or Google provider credentials.
+
+## Install and wire a direct provider
+
+For a public site, start with `ferrite new webapp my-site --public`. To use your own GitHub or Google provider, change into `my-site` and add auth:
 
 ```sh
 ferrite add auth
