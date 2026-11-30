@@ -106,6 +106,15 @@ export function upstreamInstructions(target, identityLine, serverInstructions) {
   return [UPSTREAM_CLIENT_GUIDANCE, identityLine, server].filter(Boolean).join("\n\n").trim();
 }
 
+function forkInstructions(target, identityLine, serverInstructions) {
+  return (identityLine === loginUnknownAdvice(target)
+    ? [identityLine, CLIENT_GUIDANCE, serverInstructions]
+    : [CLIENT_GUIDANCE, identityLine, serverInstructions])
+    .filter(Boolean)
+    .join("\n\n")
+    .trim();
+}
+
 const UPSTREAM_TOOL_GUIDANCE = {
   deploy_source: " BRIDGE NOTE: 'spec' is the InfraSpec as a JSON STRING, not an object. This call is not idempotent here: the bridge blocks an identical resubmission in this process, and if the reply is lost the build is found with rcs_log (commit message 'deploy <build_id>: ...'), never by submitting again.",
   build_status: " BRIDGE NOTE: each call through this bridge watches the build for up to five minutes. 'deployed' means the generation is registered; confirm serving with status.",
@@ -1657,9 +1666,12 @@ async function postMcp(target, { id, method, params, bearer, signal }) {
   const headers = {
     accept: "application/json, text/event-stream",
     "content-type": "application/json",
-    "mcp-protocol-version": REVISION,
-    "mcp-method": method,
   };
+  if (method !== "initialize") {
+    // The handshake belongs to the earlier revisions, which have neither header on it.
+    headers["mcp-protocol-version"] = REVISION;
+    headers["mcp-method"] = method;
+  }
   const mirrored = mirroredNameFor(method, params);
   if (mirrored !== null) headers["mcp-name"] = encodeMirroredHeader(mirrored);
   if (bearer) headers.authorization = `Bearer ${bearer}`;
@@ -1714,7 +1726,6 @@ async function postMcp(target, { id, method, params, bearer, signal }) {
   return { body };
 }
 
-let sessionClientCapabilities = {};
 const pendingMrtrStates = new Set();
 function recordPendingMrtrState(state) {
   if (typeof state !== "string" || !state) return;
@@ -1725,15 +1736,90 @@ function recordPendingMrtrState(state) {
   pendingMrtrStates.add(state);
 }
 
-function bridgeMeta(clientCapabilities = {}) {
-  const caps = clientCapabilities && typeof clientCapabilities === "object" && !Array.isArray(clientCapabilities)
-    ? clientCapabilities
-    : {};
+const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
+const CAPABILITIES_KEY = "io.modelcontextprotocol/clientCapabilities";
+const CLIENT_INFO_KEY = "io.modelcontextprotocol/clientInfo";
+const FILES_EXTENSION = "io.modelcontextprotocol/files";
+const TASKS_EXTENSION = "io.modelcontextprotocol/tasks";
+/// Revisions with an `initialize` handshake, newest first. The bridge translates them to REVISION.
+const LEGACY_REVISIONS = ["2025-11-25", UPSTREAM_PROTOCOL_VERSION, "2025-03-26", "2024-11-05"];
+const BRIDGE_INFO = { name: "ferrite-plugin-bridge", version: "0.1.0" };
+let sessionClientInfo = null;
+
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+const isImplementation = (value) => isObject(value) && typeof value.name === "string" && typeof value.version === "string";
+
+/// Capabilities or an extension map without the Files extension. The platform hands out transfer
+/// targets that are relative to its own address and need the caller's credential; a stdio client
+/// has neither and must reject them, so neither side is told the other supports it. Inline file
+/// data needs no declaration and still works.
+function withoutFiles(capabilities) {
+  if (!isObject(capabilities?.extensions) || !(FILES_EXTENSION in capabilities.extensions)) return capabilities;
+  const { [FILES_EXTENSION]: _files, ...extensions } = capabilities.extensions;
+  return { ...capabilities, extensions };
+}
+
+function bridgeMeta(clientCapabilities = {}, clientInfo = BRIDGE_INFO) {
   return {
-    "io.modelcontextprotocol/protocolVersion": REVISION,
-    "io.modelcontextprotocol/clientCapabilities": caps,
-    "io.modelcontextprotocol/clientInfo": { name: "ferrite-plugin-bridge", version: "0.1.0" },
+    [VERSION_KEY]: REVISION,
+    [CAPABILITIES_KEY]: isObject(clientCapabilities) ? withoutFiles(clientCapabilities) : {},
+    [CLIENT_INFO_KEY]: isImplementation(clientInfo) ? clientInfo : BRIDGE_INFO,
   };
+}
+
+/// Methods that exist only from REVISION, so a request for one is never a legacy request.
+const MODERN_ONLY = new Set([
+  "server/discover", "subscriptions/listen", "skills/list", "skills/get", "resources/directory/read",
+  "tasks/get", "tasks/update", "tasks/cancel",
+]);
+
+/// Why a request's per-request protocol fields cannot be served, or null. An earlier revision
+/// named there is served as the legacy request it describes.
+function protocolFieldsRefusal(message) {
+  const meta = isObject(message.params?._meta) ? message.params._meta : {};
+  const modernOnly = MODERN_ONLY.has(message.method);
+  if (!(VERSION_KEY in meta) && !(CAPABILITIES_KEY in meta) && !modernOnly) return null;
+  const refuse = (code, words, data) => ({
+    jsonrpc: "2.0", id: message.id, error: { code, message: words, ...(data ? { data } : {}) },
+  });
+  const requested = meta[VERSION_KEY];
+  if (typeof requested !== "string") return refuse(-32602, `_meta must carry a string '${VERSION_KEY}'`);
+  if (LEGACY_REVISIONS.includes(requested)) {
+    return modernOnly ? refuse(-32601, `no method '${message.method}' in protocol version ${requested}`) : null;
+  }
+  if (requested !== REVISION) {
+    return refuse(-32022, "Unsupported protocol version", { supported: [REVISION, ...LEGACY_REVISIONS], requested });
+  }
+  if (!isObject(meta[CAPABILITIES_KEY])) return refuse(-32602, `_meta must carry an object '${CAPABILITIES_KEY}'`);
+  return null;
+}
+
+/// The revision an `initialize` is answered with: the one asked for when the bridge serves it.
+/// REVISION has no handshake, so a handshake never agrees on it.
+function negotiatedRevision(requested) {
+  return LEGACY_REVISIONS.includes(requested) ? requested : LEGACY_REVISIONS[0];
+}
+
+/// `subscriptions/listen` over stdio: the platform agrees to no notification and closes at once,
+/// and its two messages cannot pass through one reply, so the bridge says both.
+export function subscriptionMessages(message) {
+  const meta = isObject(message.params?._meta) ? message.params._meta : {};
+  const refuse = (code, words, data) => [{
+    jsonrpc: "2.0", id: message.id, error: { code, message: words, ...(data ? { data } : {}) },
+  }];
+  const refusal = protocolFieldsRefusal({ ...message, method: "subscriptions/listen" });
+  if (refusal) return [refusal];
+  if (!isObject(message.params.notifications)) return refuse(-32602, "subscriptions/listen requires a 'notifications' object");
+  if ("taskIds" in message.params.notifications && !isObject(meta[CAPABILITIES_KEY].extensions?.[TASKS_EXTENSION])) {
+    return refuse(-32021, "Missing required client capability", {
+      requiredCapabilities: { extensions: { [TASKS_EXTENSION]: {} } },
+    });
+  }
+  const _meta = { "io.modelcontextprotocol/subscriptionId": message.id };
+  return [
+    { jsonrpc: "2.0", method: "notifications/subscriptions/acknowledged", params: { _meta, notifications: {} } },
+    { jsonrpc: "2.0", id: message.id, result: { resultType: "complete", _meta } },
+  ];
 }
 
 /// Call one platform tool on the bridge's own behalf. Returns
@@ -2032,7 +2118,7 @@ async function durableBuildStatus(message, target, tracked, buildId, args, signa
         },
       });
     }
-    await new Promise((resolve) => setTimeout(resolve, buildPollMs()));
+    await pause(buildPollMs(), signal);
   }
 }
 
@@ -2187,9 +2273,7 @@ async function negotiateUpstreamInitialize(message, target, bearer, signal) {
     jsonrpc: "2.0",
     id: message.id,
     result: {
-      protocolVersion: typeof requestedVersion === "string"
-        ? requestedVersion
-        : initialized.body.result?.protocolVersion ?? UPSTREAM_PROTOCOL_VERSION,
+      protocolVersion: negotiatedRevision(requestedVersion),
       capabilities: { tools: initialized.body.result?.capabilities?.tools ?? {} },
       serverInfo: initialized.body.result?.serverInfo ?? { name: "ferrite-mcp", version: "unknown" },
       instructions: upstreamInstructions(
@@ -2302,7 +2386,13 @@ function recordTaskEffect(method, params, body) {
   }
 }
 
-async function latestRequest(message, target) {
+async function latestRequest(message, target, cancelled) {
+  const refusal = protocolFieldsRefusal(message);
+  if (refusal) return refusal;
+  // The 2026-07-28 revision has no ping; a legacy client's is about this process.
+  if (message.method === "ping" && message.params?._meta?.[VERSION_KEY] !== REVISION) {
+    return { jsonrpc: "2.0", id: message.id, result: {} };
+  }
   // The focused cookbooks, the auth explanations and the source/spec preflight describe the FORK's SDK and manifest
   // (managed auth, `IngressReply` without `headers`, the package registry). On an upstream endpoint they would
   // contradict the platform's own documents and gates, so there every such request goes to the platform.
@@ -2319,20 +2409,12 @@ async function latestRequest(message, target) {
   const discovering = incomingMethod === "initialize";
   const directDiscover = incomingMethod === "server/discover";
   if (discovering) {
-    const requestedVersion = message.params?.protocolVersion;
-    const rawCaps = message.params?.capabilities;
-    // Only forward 2026-07-28 MRTR/extension capabilities from `initialize` when the
-    // downstream client actually requested `2026-07-28`; a `2025-11-25` client cannot
-    // handle SEP-2322 `resultType: "input_required"` tool results.
-    sessionClientCapabilities = requestedVersion === REVISION
-      && rawCaps && typeof rawCaps === "object" && !Array.isArray(rawCaps)
-      ? rawCaps
-      : {};
+    sessionClientInfo = message.params?.clientInfo ?? null;
   }
-  const incomingClientCaps = message.params?._meta?.["io.modelcontextprotocol/clientCapabilities"];
-  const effectiveClientCaps = incomingClientCaps && typeof incomingClientCaps === "object" && !Array.isArray(incomingClientCaps)
-    ? incomingClientCaps
-    : sessionClientCapabilities;
+  // A legacy client's capabilities describe server-to-client requests, and it cannot read an
+  // `input_required` or `task` result, so none are declared for it.
+  const incomingMeta = message.params?._meta;
+  const effectiveClientCaps = incomingMeta?.[VERSION_KEY] === REVISION ? incomingMeta[CAPABILITIES_KEY] : {};
   const method = discovering ? "server/discover" : incomingMethod;
   const params = discovering || !message.params || Array.isArray(message.params)
     ? {}
@@ -2340,7 +2422,10 @@ async function latestRequest(message, target) {
   const existingMeta = params._meta && typeof params._meta === "object" && !Array.isArray(params._meta)
     ? params._meta
     : {};
-  params._meta = { ...existingMeta, ...bridgeMeta(effectiveClientCaps) };
+  params._meta = {
+    ...existingMeta,
+    ...bridgeMeta(effectiveClientCaps, existingMeta[CLIENT_INFO_KEY] ?? sessionClientInfo ?? BRIDGE_INFO),
+  };
   const resumingMrtr = typeof params.requestState === "string" && pendingMrtrStates.has(params.requestState);
   if (resumingMrtr) pendingMrtrStates.delete(params.requestState);
   const toolName = method === "tools/call" ? String(params.name ?? "") : "";
@@ -2399,6 +2484,9 @@ async function latestRequest(message, target) {
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const stop = () => controller.abort(new Error("cancelled by the client"));
+  if (cancelled?.aborted) stop();
+  else cancelled?.addEventListener("abort", stop, { once: true });
   try {
     if (deployIdentity) {
       const catalog = await platformTools(target, bearer, controller.signal);
@@ -2448,8 +2536,8 @@ async function latestRequest(message, target) {
             jsonrpc: "2.0",
             id: message.id,
             result: {
-              protocolVersion: message.params?.protocolVersion ?? UPSTREAM_PROTOCOL_VERSION,
-              capabilities: body.result?.capabilities ?? { tools: {} },
+              protocolVersion: negotiatedRevision(message.params?.protocolVersion),
+              capabilities: withoutFiles(body.result?.capabilities) ?? { tools: {} },
               serverInfo: body.result?.serverInfo
                 ?? body.result?._meta?.["io.modelcontextprotocol/serverInfo"]
                 ?? { name: "ferrite-mcp", version: "unknown" },
@@ -2458,14 +2546,26 @@ async function latestRequest(message, target) {
           };
         }
       }
-      if (directDiscover && !body?.error && !isUpstreamFace(target)) {
+      if (directDiscover && isObject(body?.result)) {
         const catalog = await platformTools(target, bearer, controller.signal);
-        if (isUpstreamCatalog(catalog)) {
-          faces.set(targetKey(target), "upstream");
-        }
+        if (isUpstreamCatalog(catalog)) faces.set(targetKey(target), "upstream");
+        const identityLine = await resolveIdentityLine(target, bearer);
+        const result = body.result;
+        return {
+          ...body,
+          result: {
+            ...result,
+            capabilities: withoutFiles(result.capabilities),
+            // The instructions name this login's account.
+            cacheScope: "private",
+            instructions: isUpstreamFace(target)
+              ? upstreamInstructions(target, identityLine, result.instructions ?? "")
+              : forkInstructions(target, identityLine, result.instructions ?? ""),
+          },
+        };
       }
       if (!watchingBuild || !buildIsRunning(body) || Date.now() - watchStarted >= buildWatchMs()) break;
-      await new Promise((resolve) => setTimeout(resolve, buildPollMs()));
+      await pause(buildPollMs(), controller.signal);
     } while (true);
     const boundedDocs = oversizedDocsReply(message, body, isUpstreamFace(target));
     if (boundedDocs) return boundedDocs;
@@ -2487,25 +2587,19 @@ async function latestRequest(message, target) {
       return upstreamToolGuidance(body);
     }
     if (!discovering) return rewriteToolGuidance(body);
-    const requested = message.params?.protocolVersion;
     const identityLine = await resolveIdentityLine(target, bearer);
     return {
       jsonrpc: "2.0",
       id: message.id,
       result: {
-        protocolVersion: typeof requested === "string" ? requested : REVISION,
-        capabilities: body.result?.capabilities ?? {},
+        protocolVersion: negotiatedRevision(message.params?.protocolVersion),
+        capabilities: withoutFiles(body.result?.capabilities) ?? {},
         managedAuth: body.result?.managedAuth,
         serverInfo: body.result?._meta?.["io.modelcontextprotocol/serverInfo"] ?? {
           name: "ferrite-mcp",
           version: "unknown",
         },
-        instructions: (identityLine === loginUnknownAdvice(target)
-          ? [identityLine, CLIENT_GUIDANCE, body.result?.instructions ?? ""]
-          : [CLIENT_GUIDANCE, identityLine, body.result?.instructions ?? ""])
-          .filter(Boolean)
-          .join("\n\n")
-          .trim(),
+        instructions: forkInstructions(target, identityLine, body.result?.instructions ?? ""),
       },
     };
   } catch (error) {
@@ -2523,6 +2617,7 @@ async function latestRequest(message, target) {
     return errorReply(message.id, `Ferrite MCP transport failed: ${error.message}`);
   } finally {
     clearTimeout(timer);
+    cancelled?.removeEventListener("abort", stop);
   }
 }
 
@@ -2530,10 +2625,25 @@ async function latestRequest(message, target) {
 export function resetFaces() {
   faces.clear();
   toolCatalogs.clear();
-  sessionClientCapabilities = {};
+  sessionClientInfo = null;
 }
 
-export async function translateLine(line, target = endpoint()) {
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    if (signal?.aborted) stop();
+    else signal?.addEventListener("abort", stop, { once: true });
+  });
+}
+
+export async function translateLine(line, target = endpoint(), cancelled = undefined) {
   let message;
   try {
     message = JSON.parse(line);
@@ -2541,7 +2651,96 @@ export async function translateLine(line, target = endpoint()) {
     return null;
   }
   if (message.id === undefined || message.id === null) return null;
-  return latestRequest(message, target);
+  return latestRequest(message, target, cancelled);
+}
+
+/// Tools that change nothing, so they may overlap and may be abandoned.
+const READ_TOOLS = new Set([
+  "account", "account_statement", "app_host", "build_status", "credentials", "dead_letters", "deploy_history",
+  "describe", "describe_services", "environments", "estimate_cost", "explain_gate", "list_apps", "list_domains",
+  "list_packages", "list_secrets", "logs", "members", "notifications", "owner_status", "rcs_branches", "rcs_log",
+  "read_docs", "read_package", "releases", "repository_usage", "search_docs", "service_costs", "status", "usage",
+]);
+
+/// How long a closing bridge waits for requests in flight, so a client that writes its requests
+/// and closes stdin still reads every answer.
+const DRAIN_MS = 30_000;
+
+/// Serve newline-delimited JSON-RPC. `write` receives each outgoing message. Requests run at the
+/// same time, except that a call which can change something waits for the one before it: the
+/// duplicate-build guard reads what earlier calls recorded. A cancelled read stops; a cancelled
+/// change, task update or task cancellation runs to its end, so its outcome is recorded. Neither is answered.
+export async function serve(lines, target, write) {
+  const inFlight = new Map();
+  let lastChange = Promise.resolve();
+  let lastRecord = Promise.resolve();
+  let handshake = Promise.resolve();
+  for await (const line of lines) {
+    if (!line.trim()) continue;
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      write({ jsonrpc: "2.0", error: { code: -32700, message: "parse error" } });
+      continue;
+    }
+    if (!isObject(message) || typeof message.method !== "string") {
+      if (isObject(message) && ("result" in message || "error" in message)) continue;
+      write({ jsonrpc: "2.0", error: { code: -32600, message: "a request is one JSON object with a method" } });
+      continue;
+    }
+    const id = message.id;
+    if (id !== undefined && typeof id !== "string" && !Number.isInteger(id)) {
+      write({ jsonrpc: "2.0", error: { code: -32600, message: "a request id is a string or an integer" } });
+      continue;
+    }
+    if (id === undefined) {
+      if (message.method === "notifications/cancelled") {
+        const key = JSON.stringify(message.params?.requestId);
+        const entry = inFlight.get(key);
+        inFlight.delete(key);
+        if (entry?.stoppable) entry.controller.abort();
+      }
+      continue;
+    }
+    const key = JSON.stringify(id);
+    if (inFlight.has(key)) {
+      write({ jsonrpc: "2.0", id, error: { code: -32600, message: `request id ${key} is already in flight` } });
+      continue;
+    }
+    if (message.method === "subscriptions/listen") {
+      for (const reply of subscriptionMessages(message)) write(reply);
+      continue;
+    }
+    const calling = message.method === "tools/call";
+    const changes = calling && !READ_TOOLS.has(message.params?.name);
+    const opening = message.method === "initialize" || message.method === "server/discover";
+    // Stopping one of these part way would leave what it did unrecorded.
+    const records = message.method === "tasks/update" || message.method === "tasks/cancel";
+    const entry = { controller: new AbortController(), stoppable: !changes && !opening && !records };
+    const before = changes || opening ? Promise.all([handshake, lastChange]) : handshake;
+    entry.done = before.then(async () => {
+      let reply;
+      try {
+        reply = await translateLine(line, target, entry.controller.signal);
+      } catch (error) {
+        reply = errorReply(id, `Ferrite MCP bridge failed: ${error.message}`);
+      }
+      if (inFlight.get(key) !== entry) return;
+      inFlight.delete(key);
+      if (reply) write(reply);
+    });
+    if (changes) lastChange = entry.done;
+    if (records) lastRecord = Promise.all([lastRecord, entry.done]);
+    if (opening) handshake = entry.done;
+    inFlight.set(key, entry);
+  }
+  let timer;
+  await Promise.race([
+    Promise.all([lastChange, lastRecord, ...[...inFlight.values()].map((entry) => entry.done)]),
+    new Promise((resolve) => { timer = setTimeout(resolve, DRAIN_MS); }),
+  ]);
+  clearTimeout(timer);
 }
 
 function isEntryPoint() {
@@ -2564,9 +2763,8 @@ if (isEntryPoint()) {
   }
   resolveCredential();
   const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
-  for await (const line of lines) {
-    if (!line.trim()) continue;
-    const reply = await translateLine(line, target);
-    if (reply) process.stdout.write(`${JSON.stringify(reply)}\n`);
-  }
+  await serve(lines, target, (message) => process.stdout.write(`${JSON.stringify(message)}\n`));
+  // A request that outlived the drain must not hold a closed server open.
+  if (process.stdout.writableLength === 0) process.exit(0);
+  process.stdout.once("drain", () => process.exit(0));
 }

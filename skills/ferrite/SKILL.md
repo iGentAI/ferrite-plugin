@@ -84,7 +84,7 @@ The MCP-only path is self-contained: an agent with an endpoint and bearer token 
 1. Read the verdict inside the payload: refusals set `isError: true`, while negative answers (`passed`, `admitted`, `spec_valid` or `verified` false, and `build_status` states `failed`, `rejected` or `stuck`) arrive with `isError: false`.
 2. Pass `spec` to `validate_spec`, `estimate_cost` and `deploy_source` as a JSON string, not an object.
 3. Omit the manifest fields upstream rejects (`auth`, `required_secrets`, `stream_mode`, `forward_headers` on `stream` or `ws` routes, `native` on `depends`), never send a spec with `rate_limit_per_min` through raw `deploy_source`, and declare a `workload` on every service.
-4. Submit each deploy once, save its `build_id`, and poll `build_status {build_id, wait_s: 50}` to a terminal state; builds take 3 to 8 minutes.
+4. Submit each deploy once. If it returns a task, wait for the task's result; otherwise save its `build_id` and poll `build_status {build_id, wait_s: 50}` to a terminal state. Builds take 3 to 8 minutes. The server also publishes skills, asks the person to confirm destructive calls, and opens the Dashboard for secret values (`references/mcp-operations.md`, "Skills, tasks, confirmations and files").
 5. Reconcile a lost reply through `rcs_log` and `account_statement` before submitting again.
 6. `deployed` means registered: confirm with `status` and a live request.
 7. Secrets reach an app only through its next deploy: set them all, then deploy once.
