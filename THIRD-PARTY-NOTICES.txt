@@ -1,8 +1,8 @@
-Third-party notices for the ferrite CLI 0.1.48
+Third-party notices for the ferrite CLI 0.1.49
 
 The ferrite executable (darwin-arm64, linux-x86_64, linux-arm64) statically links the
 191 crates listed below, resolved from the CLI workspace's Cargo.lock
-(sha256 fa9734aa342138ce92ad552eb2eaf2243fbc1f2ae7138290e3348cf4b72d1b88).
+(sha256 eff35f4bbf4a94ce559201440c3fc211e38c92f7709dcfa65c4242621a01de86).
 Each is used under the licence its Cargo.toml declares. The licence,
 copyright and notice files each crate ships follow, copied verbatim; every
 distinct text appears once, with the crates that carry it. The ferrite
