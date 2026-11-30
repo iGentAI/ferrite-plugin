@@ -43,27 +43,21 @@ case "$(uname -s):$(uname -m)" in
 esac
 
 ARCHIVE_NAME="ferrite-cli-$VERSION-$TARGET.tar.gz"
-# This plugin carries no binary. The archive is fetched from Ferrite's download
-# host and must match the checksum pinned in this plugin's SHA256SUMS, which
-# was written when the plugin version was cut.
-DOWNLOAD_URL="https://downloads.ferrite.cloud/releases/$VERSION/$ARCHIVE_NAME"
-CHECKSUMS="$SCRIPT_DIR/SHA256SUMS"
+ARCHIVE="$PLUGIN_ROOT/artifacts/$ARCHIVE_NAME"
+CHECKSUMS="$PLUGIN_ROOT/artifacts/SHA256SUMS"
+if [ ! -f "$ARCHIVE" ]; then
+  printf 'ferrite installer: this plugin has no CLI artifact for %s\n' "$TARGET" >&2
+  exit 66
+fi
 if [ ! -f "$CHECKSUMS" ]; then
   printf '%s\n' 'ferrite installer: checksum manifest is missing' >&2
   exit 67
 fi
-command -v curl >/dev/null 2>&1 || { printf '%s\n' 'ferrite installer: curl is required' >&2; exit 69; }
+
 EXPECTED=$(awk -v name="$ARCHIVE_NAME" '$2 == name { print $1 }' "$CHECKSUMS")
 if [ -z "$EXPECTED" ]; then
   printf 'ferrite installer: no pinned checksum for %s\n' "$ARCHIVE_NAME" >&2
   exit 67
-fi
-FETCH_DIR=$(mktemp -d "${TMPDIR:-/tmp}/ferrite-cli-fetch.XXXXXX")
-trap 'find "$FETCH_DIR" -depth -delete 2>/dev/null || true' EXIT HUP INT TERM
-ARCHIVE="$FETCH_DIR/$ARCHIVE_NAME"
-if ! curl -fsSL --proto '=https' --tlsv1.2 --max-filesize 67108864 -o "$ARCHIVE" "$DOWNLOAD_URL"; then
-  printf 'ferrite installer: could not download %s\n' "$DOWNLOAD_URL" >&2
-  exit 66
 fi
 if command -v sha256sum >/dev/null 2>&1; then
   ACTUAL=$(sha256sum "$ARCHIVE" | awk '{ print $1 }')
@@ -97,7 +91,7 @@ if [ -x "$DEST" ] && [ "$FORCE" -eq 0 ]; then
 fi
 
 TMP_DIR=$(mktemp -d "${TMPDIR:-/tmp}/ferrite-cli-install.XXXXXX")
-trap 'find "$TMP_DIR" "$FETCH_DIR" -depth -delete 2>/dev/null || true' EXIT HUP INT TERM
+trap 'find "$TMP_DIR" -depth -delete 2>/dev/null || true' EXIT HUP INT TERM
 if tar -tzf "$ARCHIVE" | awk '/(^\/|(^|\/)\.\.($|\/))/ { bad=1 } END { exit bad ? 0 : 1 }'; then
   printf '%s\n' 'ferrite installer: archive contains an unsafe path' >&2
   exit 70

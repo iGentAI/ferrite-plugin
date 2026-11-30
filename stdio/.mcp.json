@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ferrite": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/bridge.mjs"]
+    }
+  }
+}
