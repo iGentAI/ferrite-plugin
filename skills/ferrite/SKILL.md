@@ -54,6 +54,7 @@ Use the shortest authoritative surface for the task.
 
 Canonical services:
 
+- Docs for agents: `https://docs.ferrite.cloud/llms.txt`
 - Developer documentation: `https://docs.ferrite.cloud`
 - Dashboard: `https://dashboard.ferrite.cloud`
 - Stateless Ferrite MCP: `https://mcp.ferrite.cloud/mcp`
