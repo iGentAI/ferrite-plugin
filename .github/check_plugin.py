@@ -76,7 +76,28 @@ def main():
         require(row, "invalid archive checksum")
         names.append(row[1])
     require(sorted(names) == [f"ferrite-cli-{version}-{p}.tar.gz" for p in PLATFORMS], "CLI archive version or platform differs")
-    print(f"Ferrite plugin {version}: manifests, hosted MCP configuration, icons, skill, starter and archive pins verified")
+
+    # Directory & client limits: prevent regressions (e.g. >256 KiB notices or broken HTTPS installer).
+    require(len(skill.encode("utf-8")) <= 24_000, "SKILL.md exceeds Antigravity 24,000-byte limit")
+    installer_text = require_file(SKILL, "scripts/install-cli.sh").read_text()
+    require("https://downloads.ferrite.cloud/releases/$VERSION/" in installer_text, "install-cli.sh must download from downloads.ferrite.cloud when no local archive is bundled")
+    require(not (ROOT / "THIRD-PARTY-NOTICES.txt").exists(), "CLI THIRD-PARTY-NOTICES.txt belongs in iGentAI/ferrite-cli, not the plugin (>256 KiB directory cap)")
+    plugin_files = []
+    for path in ROOT.rglob("*"):
+        rel = path.relative_to(ROOT).as_posix()
+        if rel == ".git" or rel.startswith(".git/") or rel == ".github" or rel.startswith(".github/"):
+            continue
+        require(not path.is_symlink(), f"symlink not allowed in plugin: {rel}")
+        require(path.name not in {".DS_Store", "Thumbs.db", "desktop.ini", "__MACOSX"}, f"system file not allowed: {rel}")
+        if path.is_file():
+            plugin_files.append((rel, path))
+    require(len(plugin_files) <= 512, f"plugin exceeds 512-file directory limit ({len(plugin_files)})")
+    for rel, path in plugin_files:
+        if not re.search(r"\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf)$", rel, re.IGNORECASE):
+            size = path.stat().st_size
+            require(size <= 256 * 1024, f"{rel} is {size} bytes; exceeds 256 KiB directory limit")
+
+    print(f"Ferrite plugin {version}: manifests, hosted MCP configuration, icons, skill, starter, directory limits and archive pins verified")
 
 
 if __name__ == "__main__":
