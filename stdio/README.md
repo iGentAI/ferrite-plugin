@@ -35,6 +35,6 @@ node scripts/validate-ferrite-plugin.mjs
 scripts/package-ferrite-plugin.sh /path/to/ferrite-binary darwin-arm64
 ```
 
-Use the packaged 0.1.48 CLI: its local deploy journal lets `ferrite deploy resume` recover an interrupted deployment without submitting a duplicate build. Against upstream Ferrite Core, start a trial account with `ferrite login --ephemeral` (kept through the link `ferrite claim --link` prints), join an account the person already has with `ferrite login --sign-in`, or create a durable account by name for a script with `ferrite login --id <name>`; `ferrite agent connect` and `ferrite agent recover` depend on dashboard tools upstream Core does not serve. Preserve the configured instance endpoint and account during installation.
+Use the packaged 0.1.50 CLI: its local deploy journal lets `ferrite deploy resume` recover an interrupted deployment without submitting a duplicate build. Against upstream Ferrite Core, start a trial account with `ferrite login --ephemeral` (kept through the link `ferrite claim --link` prints), join an account the person already has with `ferrite login --sign-in`, or create a durable account by name for a script with `ferrite login --id <name>`; `ferrite agent connect` and `ferrite agent recover` depend on dashboard tools upstream Core does not serve. Preserve the configured instance endpoint and account during installation.
 
 See [Ferrite Agent Plugin](../../docs/ferrite-agent-plugin.md) for client installation, authentication, compatibility, updates, and troubleshooting.

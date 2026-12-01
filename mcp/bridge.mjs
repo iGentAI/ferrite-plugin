@@ -1984,7 +1984,7 @@ async function durableDeploy(message, target, args, deployIdentity, operationId,
       return toolErrorReply(message, {
         code: "EPHEMERAL_CLAIM_FAILED",
         error: `this platform creates applications only from a durable account, and claiming temporary session ${session.account} into ${owner} failed: ${claim.failure ?? "the claim reply carried no credential"}. Nothing was submitted.`,
-        next_action: "connect a durable account with the ferrite CLI (`ferrite agent connect`) and deploy with `ferrite deploy`",
+        next_action: "sign in to an existing durable account (`ferrite login --sign-in`) or start a trial and claim it (`ferrite login --ephemeral` then `ferrite claim --link`), then deploy with `ferrite deploy`",
       });
     }
     tokenRewrites.set(rewriteKey(target, presentedHash), claimed.token);
