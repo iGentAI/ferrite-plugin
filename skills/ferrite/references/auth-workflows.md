@@ -6,6 +6,16 @@ User sign-in for an application is handled by the `auth` source package, vendore
 
 With CLI 0.1.48 or later, the default upstream webapp, page-app, Alloy and Rsx starters require Ferrite managed sign-in. They include the auth package. Run `ferrite check`, `ferrite test` and `ferrite deploy`. Claim a trial if needed, then sign in as the account owner. Configure group access in Dashboard settings. The CLI pins the Dashboard’s public signing keys and the app’s HTTPS origin. The app creates its session key on first use. This path requires no GitHub or Google provider credentials.
 
+## Accounts in an existing app
+
+Run `ferrite add auth --for private`, `--for customers` or `--for players`, then `ferrite check`, `ferrite test` and `ferrite deploy`. The command installs the package, writes `src/app_auth.rs`, and edits `ferrite.json`; when it cannot place the call in the handler it prints the line to add. Nothing is registered and no secret is set.
+
+- `private` admits the owner, the people the owner adds in the Dashboard or at `/auth/access`, and holders of an invite.
+- `customers` admits anyone who signs in with Google, GitHub or an email code.
+- `players` also lets people start as guests. A guest who signs in for the first time keeps the same id.
+
+Call `auth.answer(&request)` first and return an `Answer::Reply` as it is. Ask `visitor.require_user(&request)`, `require_account` (no guests) or `require_role`, and key stored data on `user.id`, never on an address. Put `visitor.csrf_field()` in every form. Streams and WebSockets open with a ticket from `POST /auth/ticket` and `auth.redeem_ticket`. Delete what the app kept for `auth.deleted_users`, then call `auth.forget_user`. `/auth/admin` is the administration page. The [Accounts page](https://docs.ferrite.cloud/developers/accounts.md) has each call.
+
 ## Install and wire a direct provider
 
 For a public site, start with `ferrite new webapp my-site --public`. To use your own GitHub or Google provider, change into `my-site` and add auth:

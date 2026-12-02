@@ -13,7 +13,7 @@ FERRITE BRIEF. With a shell, use the CLI path below.
 3. Safe Rust, one dependency: `ferrite-app`. Shared source: `ferrite add <package>`, or MCP† `list_packages`, `read_package`, then `deploy_source` with `packages`. Randomness: no `ferrite_app::crypto::random_*`; use `sha256-hmac` or `hmac_sha256(&Ed25519SigningKey::generate_pkcs8(), label)`.
 4. Test shipped logic with `#[test]` against known answers; `ferrite test` must show them passed.
 5. Secrets: `printf %s "$VALUE" | ferrite secrets set <NAME>` (MCP: `set_secret`) before deploying; the app reads them at runtime. Never put credentials in source.
-6. App users: CLI 0.1.48+ private starters use Ferrite managed sign-in. Deploy, claim any trial, then sign in as owner. Set access in Dashboard settings. No provider credentials needed. For a manual provider, run `ferrite add auth` and follow `src/auth/SETUP.md`.
+6. App users: `ferrite add auth --for private|customers|players` (owner/invited, any sign-in, or guests first). No OAuth client or secrets; key data on `user.id`. Own provider: `ferrite add auth --own-client` + `src/auth/SETUP.md`.
 7. Deploy once with a long timeout; builds take minutes and draw credit. `ferrite deploy resume` reattaches.
 8. Docs: `search_docs "<words>"`† finds sections for `read_docs` († if present in `tools/list`).
 9. Limits: 256 KiB body, one `set-cookie` per reply, 8 s API deadline, ~1 MiB egress reply.
