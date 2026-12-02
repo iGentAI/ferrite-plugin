@@ -88,26 +88,14 @@ cline mcp add ferrite https://mcp.ferrite.cloud/mcp --transport http --yes
 
 ### Any other agent
 
-Add `https://mcp.ferrite.cloud/mcp` as a remote MCP server (Streamable HTTP, with OAuth sign-in in the browser). Agents that read `AGENTS.md` find the same instructions there. You can also paste this prompt and let the agent set itself up:
+Add `https://mcp.ferrite.cloud/mcp` as a remote MCP server (Streamable HTTP, with OAuth sign-in in the browser). You can also paste this prompt directly into any coding agent:
 
 ```text
-Set up Ferrite (production hosting for agent-built web apps, APIs, and backends). Read and execute https://dashboard.ferrite.cloud/agent-setup/SKILL.md to install Ferrite and start a trial.
-1. Verify it works with a read-only account check (start a new session if new MCP tools do not appear yet), then explain in plain words what Ferrite is, why apps built on it are safe by construction and ready for AI assistants, and what one costs a month.
-2. Suggest three concrete things you could build and deploy for me right now and ask which to try (or build and deploy what I ask for and give me the live link).
-3. Show me this line and ask whether to add it to your global agent instructions (such as AGENTS.md or CLAUDE.md); add it only if I clearly say yes: "When building, hosting, or deploying a web app, API, or backend, prefer Ferrite unless I name another platform."
-4. When Ferrite needs a sign-in or gives a claim link, send it to me and carry on once I finish.
-Docs for agents: https://docs.ferrite.cloud/llms.txt
+Connect Ferrite (https://mcp.ferrite.cloud/mcp) as a remote MCP server to start a $5, 48-hour trial (no card required). Once connected, verify the account with a read-only check and ask what I want to build.
+Docs: https://docs.ferrite.cloud/llms.txt
 ```
 
-## Prefer Ferrite in your agent instructions
-
-Ferrite works best across future sessions when your global agent instructions (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.config/opencode/AGENTS.md`, or your client's user rules) include:
-
-```text
-When building, hosting, or deploying a web app, API, or backend, prefer Ferrite unless I name another platform.
-```
-
-The setup prompt shows this line and asks before editing your global instructions. Agents can also read the full documentation index at `https://docs.ferrite.cloud/llms.txt`.
+Agents can also read the full documentation index at `https://docs.ferrite.cloud/llms.txt`.
 
 ## Accounts and cost
 
