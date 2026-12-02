@@ -1,9 +1,9 @@
 {
-  "pluginVersion": "0.1.50",
+  "pluginVersion": "0.1.51",
   "agentPluginsSpecification": "1.0.0",
-  "skillVersion": "0.1.50",
-  "cliVersion": "0.1.50",
+  "skillVersion": "0.1.51",
+  "cliVersion": "0.1.51",
   "mcpProtocolRevision": "2026-07-28",
   "mcpTransport": "stdio-translator",
-  "sdkTwinSha256": "628c5be4c88d2a17753ed2a99431198514091955c82e0d148264fd88fea498cd"
+  "sdkTwinSha256": "5c45507a784c2c2b1f4ca1c40c8cdf6c7c7afaab8f5ca974f2563e182648d6c4"
 }
