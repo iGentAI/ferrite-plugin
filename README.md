@@ -31,7 +31,7 @@ Open **Customize > Plugins**, choose **Add > Add marketplace**, enter `iGentAI/f
 
 ### Codex (desktop app or CLI)
 
-In the **Codex desktop app**, open **Settings > MCP servers > Add server** (Streamable HTTP) and add `https://mcp.ferrite.cloud/mcp`.
+In the **Codex desktop app**, open **Plugins > Add > Import Marketplace**, paste `https://github.com/iGentAI/ferrite-plugin`, and install **Ferrite** (registers both the Ferrite skill and hosted MCP server).
 
 To install the plugin from a terminal:
 
