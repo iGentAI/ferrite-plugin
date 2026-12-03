@@ -10,22 +10,33 @@ This plugin teaches your coding agent to build, verify, deploy, and operate Ferr
 
 One repository serves every agent. Each step below installs the Ferrite skill and the hosted MCP server where the agent has a plugin format, and the hosted MCP server alone where it does not. The first Ferrite tool that needs an account opens Ferrite's connect page in your browser.
 
-### Claude Code
+### Claude Code (app or terminal)
+
+Paste inside Claude Code chat:
 
 ```text
 /plugin marketplace add iGentAI/ferrite-plugin
 /plugin install ferrite@ferrite
 ```
 
+Or run in a terminal:
+
+```sh
+claude plugin marketplace add iGentAI/ferrite-plugin && claude plugin install ferrite@ferrite
+```
+
 ### claude.ai and the Claude desktop app
 
 Open **Customize > Plugins**, choose **Add > Add marketplace**, enter `iGentAI/ferrite-plugin` and add Ferrite. Then open the plugin's **Connectors** tab and connect Ferrite. To use Ferrite without the skill, add `https://mcp.ferrite.cloud/mcp` as a custom connector under **Customize > Connectors**.
 
-### Codex
+### Codex (desktop app or CLI)
+
+In the **Codex desktop app**, open **Settings > MCP servers > Add server** (Streamable HTTP) and add `https://mcp.ferrite.cloud/mcp`.
+
+To install the plugin from a terminal:
 
 ```sh
-codex plugin marketplace add iGentAI/ferrite-plugin
-codex plugin add ferrite@ferrite
+codex plugin marketplace add iGentAI/ferrite-plugin && codex plugin add ferrite@ferrite
 ```
 
 ### GitHub Copilot CLI and VS Code
@@ -91,8 +102,16 @@ cline mcp add ferrite https://mcp.ferrite.cloud/mcp --transport http --yes
 Add `https://mcp.ferrite.cloud/mcp` as a remote MCP server (Streamable HTTP, with OAuth sign-in in the browser). You can also paste this prompt directly into any coding agent:
 
 ```text
-Connect Ferrite (https://mcp.ferrite.cloud/mcp) as a remote MCP server to start a $5, 48-hour trial (no card required). Once connected, verify the account with a read-only check and ask what I want to build.
+Connect Ferrite (https://mcp.ferrite.cloud/mcp) as a remote MCP server to start a $5, 48-hour trial (no card required). Once connected, verify the account with a read-only check, briefly explain in plain words what Ferrite does, why apps on it are safe by construction and ready for AI assistants, and what one costs a month. Then suggest three concrete things you could build and deploy for me right now and ask which to try.
 Docs: https://docs.ferrite.cloud/llms.txt
+```
+
+## Your first prompt
+
+Once Ferrite is connected, paste this into chat to verify your $5 trial and get tailored ideas to build:
+
+```text
+Check my Ferrite account with a read-only check, briefly explain in plain words what Ferrite does, why apps on it are safe by construction and ready for AI assistants, and what one costs a month. Then suggest three concrete things you could build and deploy for me right now and ask which to try.
 ```
 
 Agents can also read the full documentation index at `https://docs.ferrite.cloud/llms.txt`.
