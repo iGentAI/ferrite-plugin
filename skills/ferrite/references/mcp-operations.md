@@ -112,6 +112,7 @@ Ferrite Cloud serves these extra MCP tools beyond upstream Ferrite Core. Check `
 - `describe_services {app}` lists the services attached to the active deployment.
 - `build_status {build_id, wait_s}` accepts `wait_s` from 0 to 50 to long-poll until build state changes.
 - `resume {app}` (upstream: `retry_park {app}`) immediately retries a parked application. Expect `ParkRetryStarted {app, generation}` (follow via `status`), `ParkRetryBlocked {...}` (admission still refuses; check account credit and compute limits), `ParkedMutationRefused {...}` (retry already pending), or `Error` (app is not parked). Apps stopped by a zero balance are not parked (`troubleshooting.md`, "The app stopped serving").
+- `get_mcp_observability`, `get_observability_schema`, `query_observability_metrics`, `search_traces`, and `get_trace` inspect per-tool MCP metrics, error breakdowns, client attribution, KQL-filtered spans, and full trace waterfalls for your deployed applications (structural metadata only; payloads and PII are never captured).
 - Replies referencing an app, build, or account include dashboard `links` inside the top-level object. Hand those exact links to the user instead of assembling URLs manually.
 
 ## Credentials

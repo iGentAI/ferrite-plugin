@@ -140,6 +140,22 @@ Load only the reference document needed for the task at hand:
 
 `ferrite add agent-ready` (MCP: `local_add`) mounts `/.well-known/change-password` discovery. It advertises only a route the app actually serves: set one via `PageSource::change_password_url()`, or leave the default (`None`) so the endpoint returns 404. Because the `auth` package uses OAuth without passwords, apps using it normally leave the default. Dispatch through `agent_ready::well_known::handle_h` ahead of the catch-all route and emit every returned header. Never request a user's password or pass one through MCP or agent context.
 
+## Monitoring and debugging MCP servers
+
+Every Ferrite app serving `/mcp` gets automatic MCP observability (100% sampled by default across every plan; structural metadata only—tool arguments, tool results, raw error messages, user IDs, and raw user agents are never logged). Applications built with `agent-ready` can return typed `ToolOutcome` error classes (`ToolOutcome::api_error`, `tool_error`, `request_error`, `execution_failure`, or `.with_failure(McpFailureOutcome::..., "<error_type>")`) and record child spans via `McpSpanRecorder`.
+
+- **With the CLI** (pass `--local` to query a running `ferrite dev` server, or `--json` for machine-readable output):
+  - `ferrite mcp stats [app] --since 12h` — compact terminal overview of tool calls, failure rate, P50/P75/P95 latency, top tools, and top clients.
+  - `ferrite metrics` and `ferrite metrics schema` — query `ferrite.rpc.duration_ms` (and `ferrite.rpc.mcp_event_delivery.duration_ms`) with `--aggregation`, `-q` KQL, `--group-by`, and `--data` multi-metric formula expressions across 35 UTC days of rollups (renders Unicode sparklines).
+  - `ferrite traces search` — filter retained spans (3 days trial/free, 14 days paid) with structured flags or KQL (`-q`/`--query`), paginated with `--limit` and `--next`.
+  - `ferrite traces inspect <trace-id>` — print a terminal waterfall with collapsed sibling spans, SEP-414 linked `traceparent`, and sanitized attributes (or `--open --view waterfall|timeline|tree`).
+  - `ferrite traces create <path>` / `ferrite traces config <ls|set|remove>` — capture a forced session trace via `X-Ferrite-Trace-Session`, or manage per-app sampling rules.
+- **Over hosted or local MCP** (check `tools/list` first):
+  - `get_mcp_observability` — read the app's MCP summary, time series, top tools/clients, and `Tools | Errors | Clients | Events` breakdowns.
+  - `get_observability_schema` and `query_observability_metrics` — inspect metric dimensions and run aggregated or formula queries.
+  - `search_traces` and `get_trace` — filter spans by tool, status, error type, client, request ID, or KQL, then inspect one trace's full span tree.
+- **Triage loop:** start with `get_mcp_observability` or `ferrite metrics` to isolate the failing tool and error reason, run `search_traces` or `ferrite traces search --status error` to pick a recent `trace_id`, inspect it with `get_trace` or `ferrite traces inspect`, and correlate its `ferrite.request.id` against `logs` / `ferrite logs` when stderr context is needed.
+
 ## Accounts, trials and running cost
 
 The whole request runs in one turn, without a sign-in step from the person. With a writable shell and no working login (`ferrite account --json` reports none) and no signed-in Ferrite MCP tools, start the trial yourself: run `ferrite login --ephemeral --json`, which opens a trial with no account and no card ($5 of credit, enough to run an app or a few for 48 hours), then build and `ferrite deploy` with the CLI. Never stop to ask the person to run `/mcp` or sign in to the MCP server; the CLI's login carries the whole build. Finish with the live link and the claim link from `ferrite claim --link`.
