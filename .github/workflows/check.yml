@@ -14,3 +14,44 @@ jobs:
         with:
           node-version: 22
       - run: node --test mcp/bridge.test.mjs lib/instance-urls.test.mjs
+
+  # Setup, the npx runner, the shell installers and the MCP catalog contract,
+  # each against a throwaway root with fake CLIs; no network.
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: node --test .github/tests/
+
+  # tsc --checkJs and biome, pinned in .github/lint/package-lock.json and
+  # installed outside the checkout; never a runtime dependency.
+  typecheck-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: .github/lint/run.sh
+
+  # The bundled page-app starter must validate, pass the local gate, compile
+  # and pass its tests with the CLI this plugin pins. The CLI comes through the
+  # plugin's own installer, so its hosted download path is exercised too.
+  starter:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Ferrite CLI
+        run: |
+          skills/ferrite/scripts/install-cli.sh --bin-dir "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: .github/check-starter.sh

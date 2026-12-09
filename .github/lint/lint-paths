@@ -1,0 +1,5 @@
+mcp
+lib
+artifacts
+.github/refresh-mcp-catalog.mjs
+.github/tests

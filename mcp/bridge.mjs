@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { createHash, randomBytes } from "node:crypto";
@@ -1562,7 +1563,7 @@ function invalidateRcsDestination(args, payload, target, kind) {
   const app = typeof shaped?.app === "string" ? shaped.app : inputApp;
   const reference = String(shaped?.into ?? shaped?.branch ?? args.into ?? args.branch ?? "");
   if (!reference || (!app && !inputApp)) {
-    const ownerPrefix = [targetKey(target), scopedTokenHash(args, target)].join("\0") + "\0";
+    const ownerPrefix = `${[targetKey(target), scopedTokenHash(args, target)].join("\0")}\0`;
     for (const key of rcsSpecs.keys()) {
       if (key.startsWith(ownerPrefix)) rcsSpecs.delete(key);
     }
@@ -2566,6 +2567,7 @@ async function latestRequest(message, target, cancelled) {
       }
       if (!watchingBuild || !buildIsRunning(body) || Date.now() - watchStarted >= buildWatchMs()) break;
       await pause(buildPollMs(), controller.signal);
+      // biome-ignore lint/correctness/noConstantCondition: the loop ends only through its breaks.
     } while (true);
     const boundedDocs = oversizedDocsReply(message, body, isUpstreamFace(target));
     if (boundedDocs) return boundedDocs;
@@ -2673,6 +2675,7 @@ const DRAIN_MS = 30_000;
 export async function serve(lines, target, write) {
   const inFlight = new Map();
   let lastChange = Promise.resolve();
+  /** @type {Promise<unknown>} */
   let lastRecord = Promise.resolve();
   let handshake = Promise.resolve();
   for await (const line of lines) {

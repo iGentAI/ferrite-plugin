@@ -26,6 +26,79 @@ def require_file(base, name):
     return path
 
 
+AGENT_PLUGIN_FIELDS = {"$schema", "name", "version", "description", "author", "homepage", "repository", "license", "keywords", "extensions"}
+LOCK_FIELDS = {"pluginVersion", "agentPluginsSpecification", "skillVersion", "cliVersion", "mcpProtocolRevision", "mcpTransport", "sdkTwinSha256", "mcpEndpoint"}
+RULE_TRIGGERS = {"always_on", "model_decision", "glob", "manual"}
+
+
+def check_stdio(version, lock):
+    """The stdio variant: Agent Plugins and Claude manifests that launch the bundled bridge."""
+    portable = document("stdio/plugin.json")
+    claude = document("stdio/.claude-plugin/plugin.json")
+    require(set(portable) <= AGENT_PLUGIN_FIELDS, "stdio/plugin.json has a field outside the Agent Plugins manifest")
+    require(portable.get("$schema") == "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "stdio/plugin.json Agent Plugins schema")
+    for path, manifest in (("stdio/plugin.json", portable), ("stdio/.claude-plugin/plugin.json", claude)):
+        require(manifest.get("name") == "ferrite" and manifest.get("license") == "MIT", f"{path} name or license differs")
+        require(manifest.get("version") == version, f"{path} version differs from VERSION")
+    shared = {key: value for key, value in portable.items() if key != "$schema"}
+    require(shared == claude, "stdio/plugin.json and stdio/.claude-plugin/plugin.json describe different plugins")
+
+    endpoint = lock.get("mcpEndpoint")
+    expected_env = {"FERRITE_MCP_ENDPOINT": endpoint} if endpoint else None
+    mcp = document("stdio/mcp.json")
+    require(set(mcp) == {"$schema", "mcpServers"}, "stdio/mcp.json allows only $schema and mcpServers")
+    require(mcp["$schema"] == "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json", "stdio/mcp.json Agent Plugins schema")
+    server = dict(mcp["mcpServers"].get("ferrite") or {})
+    require(set(mcp["mcpServers"]) == {"ferrite"}, "stdio/mcp.json declares a server other than ferrite")
+    require(server.pop("env", None) == expected_env, "stdio/mcp.json env must carry only the locked MCP endpoint")
+    require(server == {"type": "stdio", "command": "node", "args": ["./mcp/bridge.mjs"], "cwd": "${PLUGIN_ROOT}"}, "stdio/mcp.json must launch ./mcp/bridge.mjs with node from PLUGIN_ROOT")
+    claude_mcp = document("stdio/.mcp.json")
+    require(set(claude_mcp) == {"mcpServers"} and set(claude_mcp["mcpServers"]) == {"ferrite"}, "stdio/.mcp.json declares only the ferrite server")
+    server = dict(claude_mcp["mcpServers"]["ferrite"])
+    require(server.pop("env", None) == expected_env, "stdio/.mcp.json env must carry only the locked MCP endpoint")
+    require(server == {"command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/mcp/bridge.mjs"]}, "stdio/.mcp.json must launch the bundled bridge")
+    require_file(ROOT, "mcp/bridge.mjs")
+    require_file(ROOT, "stdio/README.md")
+
+
+def check_lock(version):
+    lock = document("plugin-lock.json")
+    require(set(lock) <= LOCK_FIELDS and LOCK_FIELDS - {"mcpEndpoint"} <= set(lock), "plugin-lock.json fields")
+    for key in ("pluginVersion", "skillVersion", "cliVersion"):
+        require(lock[key] == version, f"plugin-lock.json {key} differs from VERSION")
+    require(lock["agentPluginsSpecification"] == "1.0.0", "plugin-lock.json Agent Plugins version")
+    require(lock["mcpTransport"] == "stdio-translator", "plugin-lock.json MCP transport")
+    revision = re.search(r'^const REVISION = "([0-9]{4}-[0-9]{2}-[0-9]{2})";$', require_file(ROOT, "mcp/bridge.mjs").read_text(), re.M)
+    require(revision and lock["mcpProtocolRevision"] == revision[1], "plugin-lock.json MCP revision differs from the bridge's REVISION")
+    require(re.fullmatch(r"[a-f0-9]{64}", lock["sdkTwinSha256"]), "plugin-lock.json sdkTwinSha256 must be a 64-hex SHA-256")
+    if "mcpEndpoint" in lock:
+        require(lock["mcpEndpoint"] == ENDPOINT, "plugin-lock.json pins an MCP endpoint other than the hosted one")
+    setup = require_file(ROOT, "SETUP_RELEASE").read_text()
+    require(re.fullmatch(rf"{re.escape(version)}-setup\.[1-9][0-9]*\n?", setup), "SETUP_RELEASE must be <VERSION>-setup.<n>")
+    return lock
+
+
+def check_rules(gemini):
+    """rules/ferrite.md: the context file Gemini loads and the Antigravity/Windsurf rule."""
+    rules = require_file(ROOT, "rules/ferrite.md").read_text()
+    match = re.match(r"---\n(.*?)\n---\n", rules, re.S)
+    require(match, "rules/ferrite.md needs YAML frontmatter")
+    fields = {}
+    for line in match[1].splitlines():
+        key, sep, value = line.partition(":")
+        require(sep and re.fullmatch(r"[a-z_]+", key), f"rules/ferrite.md frontmatter line: {line}")
+        fields[key] = value.strip()
+    require(set(fields) == {"trigger", "description"}, "rules/ferrite.md frontmatter has exactly trigger and description")
+    require(fields["trigger"] in RULE_TRIGGERS, "rules/ferrite.md trigger is not a known rule trigger")
+    require(len(fields["description"]) >= 20, "rules/ferrite.md needs a description")
+    require(rules[match.end():].lstrip().startswith("# "), "rules/ferrite.md body starts with a heading")
+    require(gemini["contextFileName"] == "rules/ferrite.md", "gemini-extension.json context file")
+    for path in re.findall(r"`((?:skills|rules|mcp|lib|artifacts)/[\w./-]+)`", rules):
+        target = ROOT / path
+        require(target.resolve().is_relative_to(ROOT) and target.exists(), f"rules/ferrite.md cites a missing path: {path}")
+    require(len(rules.encode("utf-8")) <= 12_000, "rules/ferrite.md exceeds the 12,000-character rule limit")
+
+
 def main():
     version = (ROOT / "VERSION").read_text().strip()
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "invalid VERSION")
@@ -48,6 +121,8 @@ def main():
             expected["type"] = transport
         require(document(path)["mcpServers"] == {"ferrite": expected}, f"{path} hosted MCP configuration")
     require(registry["remotes"] == [{"type": "streamable-http", "url": ENDPOINT}], "MCP Registry endpoint")
+    check_stdio(version, check_lock(version))
+    check_rules(gemini)
 
     openai = portable["extensions"]["com.openai"]
     require(set(openai) == {"interface"}, "public OpenAI listing fields")
@@ -97,7 +172,7 @@ def main():
             size = path.stat().st_size
             require(size <= 256 * 1024, f"{rel} is {size} bytes; exceeds 256 KiB directory limit")
 
-    print(f"Ferrite plugin {version}: manifests, hosted MCP configuration, icons, skill, starter, directory limits and archive pins verified")
+    print(f"Ferrite plugin {version}: manifests, stdio variant, lock, setup release, rules, hosted MCP configuration, icons, skill, starter, directory limits and archive pins verified")
 
 
 if __name__ == "__main__":

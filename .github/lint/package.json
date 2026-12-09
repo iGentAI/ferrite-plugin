@@ -1,0 +1,11 @@
+{
+  "name": "ferrite-plugin-lint-tools",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned CI-only type-check and lint tools. Never imported at runtime.",
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3"
+  }
+}

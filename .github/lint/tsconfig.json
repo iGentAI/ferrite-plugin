@@ -1,0 +1,6 @@
+{
+  "$comment": "Files opt in with // @ts-check. bridge.mjs and ferrite-setup.mjs are checked without strict mode: full JSDoc typing of their parameters (about 300 implicit anys) would be a rewrite of shipped code, so they ratchet from here.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "strict": false },
+  "files": ["../../mcp/bridge.mjs", "../../artifacts/ferrite-setup.mjs"]
+}

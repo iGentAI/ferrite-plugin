@@ -1,0 +1,15 @@
+{
+  "$comment": "Fully typed files, checked in strict mode.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "strict": true },
+  "files": [
+    "../../artifacts/ferrite-cli-runner.mjs",
+    "../../lib/instance-urls.mjs",
+    "../refresh-mcp-catalog.mjs",
+    "../tests/fixture.mjs",
+    "../tests/mcp-catalog-contract.test.mjs",
+    "../tests/ferrite-cli-runner.test.mjs",
+    "../tests/ferrite-setup.test.mjs",
+    "../tests/cli-scripts.test.mjs"
+  ]
+}

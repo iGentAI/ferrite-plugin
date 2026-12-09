@@ -1,0 +1,760 @@
+{
+  "$comment": "Pinned Ferrite MCP tool catalog: every tool name with its argument names and required arguments. The contract test in .github/tests/mcp-catalog-contract.test.mjs checks the skill, its references and rules/ against it. Refresh with `node .github/refresh-mcp-catalog.mjs` (anonymous tools/list against the hosted endpoint) and review the diff.",
+  "source": "tools/list served by https://mcp.ferrite.cloud/mcp, read through the Ferrite stdio bridge on 2026-12-09; the 78 tool names equal ferrite-labs docs/directory-submissions/tool-annotations.json",
+  "capturedAt": "2026-12-09",
+  "tools": {
+    "account": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "account_statement": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "app_host": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "autoscale": {
+      "arguments": [
+        "app",
+        "capacity",
+        "max",
+        "min",
+        "token"
+      ],
+      "required": [
+        "app",
+        "capacity",
+        "max",
+        "min"
+      ]
+    },
+    "billing_portal": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "bind_domain": {
+      "arguments": [
+        "app",
+        "domain",
+        "token"
+      ],
+      "required": [
+        "app",
+        "domain"
+      ]
+    },
+    "build_status": {
+      "arguments": [
+        "build_id",
+        "token",
+        "wait_s"
+      ],
+      "required": [
+        "build_id"
+      ]
+    },
+    "cancel_deploy": {
+      "arguments": [
+        "build_id",
+        "token"
+      ],
+      "required": [
+        "build_id"
+      ]
+    },
+    "claim": {
+      "arguments": [
+        "claim_token",
+        "credit_micros",
+        "owner_id",
+        "token"
+      ],
+      "required": [
+        "claim_token"
+      ]
+    },
+    "claim_domain": {
+      "arguments": [
+        "domain",
+        "token"
+      ],
+      "required": [
+        "domain"
+      ]
+    },
+    "claim_url": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "code_gate": {
+      "arguments": [
+        "files",
+        "packages"
+      ],
+      "required": [
+        "files"
+      ]
+    },
+    "confirm_token": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "credentials": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "cut_release": {
+      "arguments": [
+        "app",
+        "reference",
+        "release",
+        "token"
+      ],
+      "required": [
+        "app",
+        "release"
+      ]
+    },
+    "dead_letters": {
+      "arguments": [
+        "after",
+        "app",
+        "limit",
+        "service",
+        "token"
+      ],
+      "required": [
+        "app",
+        "service"
+      ]
+    },
+    "delete_notify_channel": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "delete_preview": {
+      "arguments": [
+        "preview_app",
+        "token"
+      ],
+      "required": [
+        "preview_app"
+      ]
+    },
+    "delete_repository": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "delete_secret": {
+      "arguments": [
+        "app",
+        "name",
+        "token"
+      ],
+      "required": [
+        "app",
+        "name"
+      ]
+    },
+    "deploy_history": {
+      "arguments": [
+        "app",
+        "env",
+        "token"
+      ],
+      "required": [
+        "app",
+        "env"
+      ]
+    },
+    "deploy_ref": {
+      "arguments": [
+        "app",
+        "instances",
+        "reference",
+        "spec_path",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "deploy_release": {
+      "arguments": [
+        "app",
+        "env",
+        "instances",
+        "release",
+        "token"
+      ],
+      "required": [
+        "app",
+        "env",
+        "release"
+      ]
+    },
+    "deploy_source": {
+      "arguments": [
+        "files",
+        "instances",
+        "packages",
+        "spec",
+        "token"
+      ],
+      "required": [
+        "files",
+        "spec"
+      ]
+    },
+    "describe": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "describe_services": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "environments": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "estimate_cost": {
+      "arguments": [
+        "instances",
+        "spec",
+        "token"
+      ],
+      "required": [
+        "spec"
+      ]
+    },
+    "explain_gate": {
+      "arguments": [
+        "code"
+      ],
+      "required": [
+        "code"
+      ]
+    },
+    "fork": {
+      "arguments": [
+        "app",
+        "as_of_unix_micros",
+        "fork_app",
+        "token"
+      ],
+      "required": [
+        "app",
+        "fork_app"
+      ]
+    },
+    "fund": {
+      "arguments": [
+        "micros",
+        "token"
+      ],
+      "required": [
+        "micros"
+      ]
+    },
+    "list_apps": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "list_domains": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "list_packages": {
+      "arguments": [
+        "query"
+      ],
+      "required": []
+    },
+    "list_secrets": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "logs": {
+      "arguments": [
+        "app",
+        "tail",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "members": {
+      "arguments": [
+        "org",
+        "token"
+      ],
+      "required": [
+        "org"
+      ]
+    },
+    "notifications": {
+      "arguments": [
+        "limit",
+        "token"
+      ],
+      "required": []
+    },
+    "notify_channel": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "owner_status": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "preview_ref": {
+      "arguments": [
+        "app",
+        "instances",
+        "reference",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "promote": {
+      "arguments": [
+        "app",
+        "from_env",
+        "instances",
+        "to_env",
+        "token"
+      ],
+      "required": [
+        "app",
+        "from_env",
+        "to_env"
+      ]
+    },
+    "provision": {
+      "arguments": [
+        "credit_micros",
+        "id"
+      ],
+      "required": [
+        "id"
+      ]
+    },
+    "provision_ephemeral": {
+      "arguments": [],
+      "required": []
+    },
+    "rcs_branch": {
+      "arguments": [
+        "app",
+        "branch",
+        "from",
+        "token"
+      ],
+      "required": [
+        "app",
+        "branch"
+      ]
+    },
+    "rcs_branches": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "rcs_checkout": {
+      "arguments": [
+        "app",
+        "reference",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "rcs_commit": {
+      "arguments": [
+        "app",
+        "branch",
+        "files",
+        "message",
+        "packages",
+        "token"
+      ],
+      "required": [
+        "app",
+        "files"
+      ]
+    },
+    "rcs_commit_file": {
+      "arguments": [
+        "app",
+        "branch",
+        "file",
+        "message",
+        "path",
+        "token"
+      ],
+      "required": [
+        "app",
+        "file",
+        "path"
+      ]
+    },
+    "rcs_land": {
+      "arguments": [
+        "app",
+        "from",
+        "into",
+        "token"
+      ],
+      "required": [
+        "app",
+        "from",
+        "into"
+      ]
+    },
+    "rcs_log": {
+      "arguments": [
+        "app",
+        "branch",
+        "limit",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "rcs_merge": {
+      "arguments": [
+        "app",
+        "from",
+        "into",
+        "token"
+      ],
+      "required": [
+        "app",
+        "from",
+        "into"
+      ]
+    },
+    "read_docs": {
+      "arguments": [
+        "doc",
+        "full",
+        "section"
+      ],
+      "required": []
+    },
+    "read_package": {
+      "arguments": [
+        "file",
+        "name",
+        "offset"
+      ],
+      "required": [
+        "name"
+      ]
+    },
+    "releases": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "remove_dead_letters": {
+      "arguments": [
+        "all",
+        "app",
+        "ids",
+        "service",
+        "token"
+      ],
+      "required": [
+        "app",
+        "service"
+      ]
+    },
+    "remove_member": {
+      "arguments": [
+        "member",
+        "org",
+        "token"
+      ],
+      "required": [
+        "member",
+        "org"
+      ]
+    },
+    "repository_usage": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "resume": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "retry_park": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "revoke_other_tokens": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "rollback": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "rollback_release": {
+      "arguments": [
+        "app",
+        "env",
+        "instances",
+        "to_release",
+        "token"
+      ],
+      "required": [
+        "app",
+        "env",
+        "to_release"
+      ]
+    },
+    "rotate_token": {
+      "arguments": [
+        "token"
+      ],
+      "required": []
+    },
+    "scale": {
+      "arguments": [
+        "app",
+        "instances",
+        "token"
+      ],
+      "required": [
+        "app",
+        "instances"
+      ]
+    },
+    "search_docs": {
+      "arguments": [
+        "limit",
+        "query"
+      ],
+      "required": [
+        "query"
+      ]
+    },
+    "service_costs": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "set_compute_limit": {
+      "arguments": [
+        "app",
+        "cpu_percent",
+        "memory_mb",
+        "token"
+      ],
+      "required": [
+        "app",
+        "cpu_percent",
+        "memory_mb"
+      ]
+    },
+    "set_member": {
+      "arguments": [
+        "member",
+        "org",
+        "role",
+        "token"
+      ],
+      "required": [
+        "member",
+        "org",
+        "role"
+      ]
+    },
+    "set_notify_channel": {
+      "arguments": [
+        "secret_hex",
+        "token",
+        "url"
+      ],
+      "required": [
+        "url"
+      ]
+    },
+    "set_secret": {
+      "arguments": [
+        "app",
+        "name",
+        "token",
+        "value"
+      ],
+      "required": [
+        "app",
+        "name"
+      ]
+    },
+    "status": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "submit_feedback": {
+      "arguments": [
+        "kind",
+        "report",
+        "request_id",
+        "source",
+        "topic"
+      ],
+      "required": [
+        "kind",
+        "report",
+        "request_id",
+        "source"
+      ]
+    },
+    "test_ref": {
+      "arguments": [
+        "app",
+        "reference",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "usage": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    },
+    "validate_spec": {
+      "arguments": [
+        "spec"
+      ],
+      "required": [
+        "spec"
+      ]
+    },
+    "verify_domain": {
+      "arguments": [
+        "domain",
+        "presented_token",
+        "token"
+      ],
+      "required": [
+        "domain",
+        "presented_token"
+      ]
+    },
+    "withdraw": {
+      "arguments": [
+        "app",
+        "token"
+      ],
+      "required": [
+        "app"
+      ]
+    }
+  }
+}

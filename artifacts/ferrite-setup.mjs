@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 
 import { createHash, createPublicKey, verify as verifySignature } from "node:crypto"
 import { spawnSync } from "node:child_process"
@@ -67,6 +68,7 @@ kUPHOOyCkYKZXDnvX8nK0A0EPu29xS8hJiIAzsuE27GluxlPF+8a+5gQmA==
 // An installation refused for its integrity: never answered with the bundled
 // fallback, which would hide the refusal.
 function refusal(message) {
+  /** @type {Error & { integrity?: boolean }} */
   const error = new Error(message)
   error.integrity = true
   return error
@@ -342,7 +344,7 @@ function addBinDirToShell(binDir) {
   const shell = path.basename(process.env.SHELL || "")
   const profile = shell === "bash" ? path.join(home, ".bashrc") : path.join(home, ".zshrc")
   const marker = "# Added by Ferrite setup"
-  const exportLine = `export PATH=\"${binDir.replace(home, "$HOME")}:$PATH\"`
+  const exportLine = `export PATH="${binDir.replace(home, "$HOME")}:$PATH"`
   const current = fs.existsSync(profile) ? fs.readFileSync(profile, "utf8") : ""
   if (current.includes(marker) || current.includes(exportLine)) return
   const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n"
@@ -434,6 +436,7 @@ function configureOpenCode(bridge) {
 function configurePi(bridge) {
   const configRoot = process.env.XDG_CONFIG_HOME || path.join(home, ".config")
   const configFile = path.join(configRoot, "mcp", "mcp.json")
+  /** @type {any} */
   let config = {}
   if (fs.existsSync(configFile)) {
     try {
@@ -599,7 +602,7 @@ function ensureLogin(executable) {
   if (endpointKey(storedEndpoint()) === endpointKey(ENDPOINT)) {
     account = run(executable, ["account"], { allowFailure: true })
   }
-  if (!account || account.status !== 0) {
+  if (account?.status !== 0) {
     const login = run(executable, ["login", "--endpoint", ENDPOINT, "--ephemeral"], { allowFailure: true })
     if (login.status !== 0) {
       throw new Error(login.stderr.trim() || "Ferrite login failed")

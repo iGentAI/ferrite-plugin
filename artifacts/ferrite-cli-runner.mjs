@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 
 import { createHash } from "node:crypto"
 import { spawn, spawnSync } from "node:child_process"
@@ -26,10 +27,12 @@ if (!target) {
   process.exit(1)
 }
 
+/** @param {string} filename */
 function sha256(filename) {
   return createHash("sha256").update(fs.readFileSync(filename)).digest("hex")
 }
 
+/** @param {string} stdout */
 function reportedVersion(stdout) {
   return stdout.trim().split(/\r?\n/, 1)[0]
 }
@@ -75,6 +78,7 @@ const cacheBase = process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"
 const cacheDir = path.join(cacheBase, "ferrite-cli", version, target, archiveHash.slice(0, 16))
 const executable = path.join(cacheDir, "ferrite")
 
+/** @param {string} expected the trusted binary digest */
 function cachedExecutableIsValid(expected) {
   let stat
   try {
@@ -89,6 +93,7 @@ function cachedExecutableIsValid(expected) {
   return probe.status === 0 && reportedVersion(probe.stdout) === `ferrite ${version}`
 }
 
+/** @param {string} expected the trusted binary digest */
 function populateCache(expected) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "ferrite-cli-npx-"))
   try {
@@ -129,12 +134,12 @@ try {
   // Checked again just before it runs: the file executed is the one verified.
   if (!cachedExecutableIsValid(expected)) throw new Error("the cached Ferrite CLI does not match the archive")
 } catch (error) {
-  process.stderr.write(`Ferrite CLI setup failed: ${error.message}\n`)
+  process.stderr.write(`Ferrite CLI setup failed: ${error instanceof Error ? error.message : error}\n`)
   process.exit(1)
 }
 
 const child = spawn(executable, process.argv.slice(2), { stdio: "inherit" })
-for (const signal of ["SIGINT", "SIGTERM"]) {
+for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
   process.on(signal, () => child.kill(signal))
 }
 child.on("error", (error) => {
