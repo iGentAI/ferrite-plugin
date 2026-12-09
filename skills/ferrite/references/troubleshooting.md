@@ -47,6 +47,22 @@ Do not submit a second deploy. Call `rcs_log {app}`: any started build appears a
 
 A `failed` build is undone and its deploy fee is refunded. `"FULL on the rate axis"` means a service omitted `workload`; declare one on every service (`ferrite deploy` adds defaults automatically, while raw MCP calls need `"workload": {"read_qps": 5, "write_qps": 5, "record_size_kb": 4, "keying": "PerKey", "hot_set_gib": 0}`). `"conductor peer is a standby"` is a transient fleet placement flap: wait briefly and submit a fresh deploy. Neither error indicates a defect in your Rust code.
 
+## Monitoring and debugging an app's MCP server
+
+Every Ferrite app serving `/mcp` gets automatic MCP observability (100% sampled by default across every plan; structural metadata only—tool arguments, tool results, raw error messages, user IDs, and raw user agents are never logged). Applications built with `agent-ready` can return typed `ToolOutcome` error classes (`ToolOutcome::api_error`, `tool_error`, `request_error`, `execution_failure`, or `.with_failure(McpFailureOutcome::..., "<error_type>")`) and record child spans via `McpSpanRecorder`.
+
+- **With the CLI** (pass `--local` to query a running `ferrite dev` server, or `--json` for machine-readable output):
+  - `ferrite mcp stats [app] --since 12h` — compact terminal overview of tool calls, failure rate, P50/P75/P95 latency, top tools, and top clients.
+  - `ferrite metrics` and `ferrite metrics schema` — query `ferrite.rpc.duration_ms` (and `ferrite.rpc.mcp_event_delivery.duration_ms`) with `--aggregation`, `-q` KQL, `--group-by`, and `--data` multi-metric formula expressions across 35 UTC days of rollups (renders Unicode sparklines).
+  - `ferrite traces search` — filter retained spans (3 days trial/free, 14 days paid) with structured flags or KQL (`-q`/`--query`), paginated with `--limit` and `--next`.
+  - `ferrite traces inspect <trace-id>` — print a terminal waterfall with collapsed sibling spans, SEP-414 linked `traceparent`, and sanitized attributes (or `--open --view waterfall|timeline|tree`).
+  - `ferrite traces create <path>` / `ferrite traces config <ls|set|remove>` — capture a forced session trace via `X-Ferrite-Trace-Session`, or manage per-app sampling rules.
+- **Over hosted or local MCP** (check `tools/list` first):
+  - `get_mcp_observability` — read the app's MCP summary, time series, top tools/clients, and `Tools | Errors | Clients | Events` breakdowns.
+  - `get_observability_schema` and `query_observability_metrics` — inspect metric dimensions and run aggregated or formula queries.
+  - `search_traces` and `get_trace` — filter spans by tool, status, error type, client, request ID, or KQL, then inspect one trace's full span tree.
+- **Triage loop:** start with `get_mcp_observability` or `ferrite metrics` to isolate the failing tool and error reason, run `search_traces` or `ferrite traces search --status error` to pick a recent `trace_id`, inspect it with `get_trace` or `ferrite traces inspect`, and correlate its `ferrite.request.id` against `logs` / `ferrite logs` when stderr context is needed.
+
 ## Repeated gate or build loops
 
 Save the first failing build ID and read its terminal `reasons`. Never resubmit unchanged source. Map each refusal to a targeted edit, re-run `code_gate` and `validate_spec`, and retry only after both pass. If the same code persists after a fix, inspect the exact submitted file text and manifest instead of rereading the entire guide or scaffolding a new app.

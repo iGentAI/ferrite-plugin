@@ -30,11 +30,11 @@ const NOT_TOOLS = new Map([
 // not serve them. The local `ferrite mcp-serve` source has similarly named
 // remote_* and local_* tools. Remove an entry once the prose or the server is fixed.
 const UNSERVED_BASELINE = new Map([
-  ["get_mcp_observability", "SKILL.md and mcp-operations.md"],
-  ["get_observability_schema", "SKILL.md and mcp-operations.md"],
-  ["query_observability_metrics", "SKILL.md and mcp-operations.md"],
-  ["search_traces", "SKILL.md and mcp-operations.md"],
-  ["get_trace", "SKILL.md and mcp-operations.md"],
+  ["get_mcp_observability", "troubleshooting.md and mcp-operations.md"],
+  ["get_observability_schema", "troubleshooting.md and mcp-operations.md"],
+  ["query_observability_metrics", "troubleshooting.md and mcp-operations.md"],
+  ["search_traces", "troubleshooting.md and mcp-operations.md"],
+  ["get_trace", "troubleshooting.md and mcp-operations.md"],
 ]);
 const TOOL_SHAPED = /^(?:get|list|search|query|set|delete|create|update|read|deploy|rcs|claim|remove|verify|bind|cancel|describe|estimate|provision|rollback|promote|mint|fund|rotate|revoke|confirm|cut|test|preview|retry|submit|explain|validate)_[a-z0-9_]+$/;
 
