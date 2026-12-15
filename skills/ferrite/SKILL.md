@@ -89,7 +89,7 @@ The MCP-only path is self-contained: an agent with an endpoint and bearer token 
 5. Reconcile a lost reply through `rcs_log` and `account_statement` before submitting again.
 6. `deployed` means registered: confirm with `status` and a live request.
 7. Secrets reach an app only through its next deploy: set them all, then deploy once.
-8. Guard every token. A connector never calls `provision` or `provision_ephemeral`; to keep a trial or join an existing account, give the person `claim_url`.
+8. Keep credentials in the client’s private storage. Never paste tokens into conversations or tool arguments. A connector never calls `provision` or `provision_ephemeral`; to keep a trial or join an existing account, give the person `claim_url`.
 9. Public URLs assume public routing; local fleets route by `Host` header over plain HTTP.
 10. Design within the runtime bounds the reference lists (256 KiB request body, 8 s API deadline, 4 MiB response).
 

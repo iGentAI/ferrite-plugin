@@ -6,23 +6,15 @@ This plugin connects the client straight to the hosted endpoint, and the
 client signs in with OAuth when a tool needs an account. The plugin embeds no
 credential and reads none from the machine.
 
-Pass credentials via `Authorization: Bearer <token>` whenever the client supports managed headers, and keep tokens out of shell arguments and shared logs.
+Let the client manage authentication. Keep raw credentials out of model context, tool arguments, URLs, source files, transcripts and logs.
 
 ### Ephemeral account authentication
 
-`provision_ephemeral {}` returns `EphemeralProvisioned.token` for operating calls and `EphemeralProvisioned.claim_token` for migrating the apps later. Store both privately alongside the account ID, endpoint, and expiry before building. Provisioning does not alter the MCP client's active bearer automatically, so authenticate every subsequent account-scoped call against that account explicitly.
+Call `account` on the hosted connection. For a new trial, choose **Try Ferrite without an account** on the connect page. For an existing account, sign in and confirm the account ID before changing anything. The connector handles OAuth. Never ask the person to paste a token.
 
-Prefer storing the bearer in the client's private credential vault. A hosted MCP client that sends no `Authorization` header can instead pass the supported `token` argument on each account-scoped call. That argument succeeds when it matches the active bearer, while a mismatched bearer fails with `CredentialConflict` and cannot be overridden inline; clear or replace the bearer in client configuration or open a separate connection for the new account. On a headerless connection:
+If a client cannot manage authentication, use the [CLI sign-in workflow](cli-workflows.md) when a shell is available. Otherwise use a client that supports the hosted connection. On a conflicting or expired credential, reconnect and check the account again. Do not create another account to recover access.
 
-```json
-{"name":"deploy_source","arguments":{"token":"<ephemeral token>","spec":"<manifest JSON string>","files":{"Cargo.toml":"<manifest>","src/main.rs":"<source>"}}}
-```
-
-```json
-{"name":"build_status","arguments":{"token":"<same ephemeral token>","build_id":"<returned build_id>","wait_s":50}}
-```
-
-Reuse that same token for `rcs_log`, `test_ref`, `status`, and every other account-scoped tool. After an unauthenticated refusal, fix the credential instead of retrying without it or provisioning a second account. Because tool arguments can be logged in client transcripts, treat those transcripts as private and strip tokens before sharing. Never place a token in application source, URLs, or your reply to the user.
+In a standalone script with explicit provisioning authority, the script must capture any one-time credentials directly into private credential storage and supply authentication through the transport. Keep operating and transfer credentials separate. A transfer credential cannot authenticate routine calls. If the client would expose either credential to the agent, stop before provisioning and use the browser or CLI flow.
 
 ### Dashboard sign-in and durable transfer
 
@@ -62,7 +54,7 @@ In a completed reply, refusals return `isError: true`; every normal answer, incl
 
 ### Create and deploy an application
 
-1. Call `account` to verify active identity. On a connection that signs in through the browser, that call opens Ferrite's connect page and you never provision. Provision only on a headerless or scripted connection, for a fresh task with no existing account: `provision {id}` for a durable account (do not pass `credit_micros`, which fails with `TEST_CREDIT_MINT_DISABLED` wherever the test mint is off) or `provision_ephemeral {}` for a trial account. Persist the returned token immediately; it is shown once and cannot be reissued.
+1. Call `account` to verify the active identity. Follow [the authentication steps](#ephemeral-account-authentication) if sign-in is required. Keep this connection for the deployment and subsequent status checks.
 2. Author the crate and InfraSpec. Use the files in the [bundled page-app starter](../starters/page-app/). Its browser page, OpenAPI and MCP routes match the [published starter](https://docs.ferrite.cloud/agent-setup/ferrite/starters/page-app.md). Clients limited to Ferrite tools can call `read_docs {doc: "page-app-starter"}` for a store-backed form example, or `read_docs {doc: "quickstart"}` for a minimal crate and exact argument shapes. Always serialize `spec` as a JSON string. Omit fields upstream rejects (`auth`, `required_secrets`, `stream_mode`, `forward_headers` on `stream`/`ws` routes, `depends[].native`) and declare `workload` on every service (`{"read_qps": 5, "write_qps": 5, "record_size_kb": 4, "keying": "PerKey", "hot_set_gib": 0}` fits a small app). For random IDs, tokens, or passwords, remember that `ferrite_app::crypto` has no `random_*` API on Ferrite Cloud (and `rand`/`getrandom` are refused by `code_gate`): pass `"packages": ["sha256-hmac"]` to `deploy_source` and use `crate::crypto::random_bytes` / `random_token`, or derive 32 OS-CSPRNG bytes inline with `ferrite_app::crypto::hmac_sha256(&ferrite_app::crypto::Ed25519SigningKey::generate_pkcs8(), b"my-app/token/v1")`. Leave `rate_limit_per_min` unchanged: some Core builds reject it and elsewhere gateway enforcement is not yet verified, so the CLI (`ferrite deploy`, `ferrite check --target upstream`) holds specs declaring it while raw `deploy_source` does not. Never submit a spec containing `rate_limit_per_min` via raw `deploy_source`, and never strip the limit to push a deploy through; report the hold to the user.
 3. Call `estimate_cost {spec}` before deployment, verify `spec_valid` is true, and report the monthly estimate and deploy fee to the user ahead of step 5 (`SKILL.md`, "Before you build"). Run `validate_spec {spec}` or `code_gate {files}` when you need admission diagnostics and resolve every violation. Because `deploy_source` runs admission itself, a separate pre-call is optional; avoid sending unchanged source merely to repeat admission. Admission does not compile the crate or execute tests, so keep required exact-revision tests and live HTTP checks intact.
 4. Set every secret the app reads via `set_secret {app, name}` (the person types the value on the Dashboard) or `set_secret {app, name, value}` ahead of the first deploy, since secrets reach workers only through a build. When a secret depends on the generated hostname (such as the `auth` package's `auth_public_origin`), call `app_host {app}` to get `origin` and `callback_urls` before deploying. If `tools/list` omits `app_host`, compute `<shortcode>.<domain>`, where `<domain>` is this MCP host without its `mcp.` prefix and `<shortcode>` is the first 80 bits of `SHA-256(<account>/<name>)` (using the account ID from `account`), read big-endian and encoded as 16 lowercase base-36 digits (`0-9a-z`). If you cannot compute it, deploy once, read `host`, set secrets, and deploy again.
