@@ -5,8 +5,8 @@
 //
 //   node .github/refresh-mcp-catalog.mjs [--endpoint URL] [--from TOOLS.json] [--check]
 //
-// Without --from it sends an anonymous `initialize` and `tools/list` to the
-// hosted endpoint (read-only; no credential, no tool call). --from reads a saved
+// Without --from it sends one `tools/list` to the hosted endpoint, which wants a
+// signed-in account: run `ferrite login` first. It calls no tool. --from reads a saved
 // tools/list result instead: a JSON-RPC reply, its `result`, or a bare array of
 // tools. --check compares and exits 1 on drift without writing. Review the diff
 // before committing a refreshed catalog: a removed tool or argument usually
@@ -58,40 +58,15 @@ export function toolsOf(document) {
 }
 
 /**
+ * Ask through the bundled MCP bridge, which sends the login `ferrite login`
+ * stored, and only when that login belongs to this endpoint.
  * @param {string} endpoint
- * @param {object} body
  */
-async function rpc(endpoint, body) {
-  const reply = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-      "mcp-protocol-version": "2025-11-25",
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
-  });
-  const text = await reply.text();
-  if (!reply.ok) throw new Error(`${endpoint} answered HTTP ${reply.status}`);
-  try {
-    return JSON.parse(text);
-  } catch {
-    const data = text.split("\n").find((line) => line.startsWith("data:"));
-    if (!data) throw new Error(`${endpoint} answered neither JSON nor an SSE data frame`);
-    return JSON.parse(data.slice(5));
-  }
-}
-
-/** @param {string} endpoint */
 async function fetchTools(endpoint) {
-  await rpc(endpoint, {
-    jsonrpc: "2.0",
-    id: 1,
-    method: "initialize",
-    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "ferrite-plugin-catalog-refresh", version: "1" } },
-  });
-  return toolsOf(await rpc(endpoint, { jsonrpc: "2.0", id: 2, method: "tools/list" }));
+  const { translateLine } = await import(new URL("../mcp/bridge.mjs", import.meta.url).href);
+  const reply = await translateLine(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }), endpoint);
+  if (reply.error) throw new Error(`${reply.error.message} Or save a tools/list result and pass it with --from.`);
+  return toolsOf(reply);
 }
 
 async function main() {
@@ -110,7 +85,7 @@ async function main() {
   const current = JSON.parse(readFileSync(catalogFile, "utf8"));
   const next = {
     ...current,
-    source: from ? `saved tools/list result ${from}` : `anonymous tools/list served by ${endpoint}`,
+    source: from ? `saved tools/list result ${from}` : `tools/list served by ${endpoint} to a signed-in account`,
     capturedAt: new Date().toISOString().slice(0, 10),
     tools: normalize(tools),
   };

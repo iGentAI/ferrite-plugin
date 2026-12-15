@@ -1,5 +1,5 @@
 {
-  "$comment": "Pinned Ferrite MCP tool catalog: every tool name with its argument names and required arguments. The contract test in .github/tests/mcp-catalog-contract.test.mjs checks the skill, its references and rules/ against it. Refresh with `node .github/refresh-mcp-catalog.mjs` (anonymous tools/list against the hosted endpoint) and review the diff.",
+  "$comment": "Pinned Ferrite MCP tool catalog: every tool name with its argument names and required arguments. The contract test in .github/tests/mcp-catalog-contract.test.mjs checks the skill, its references and rules/ against it. Refresh with `node .github/refresh-mcp-catalog.mjs` (tools/list from the hosted endpoint, with the login `ferrite login` stored) and review the diff.",
   "source": "tools/list served by https://mcp.ferrite.cloud/mcp, read through the Ferrite stdio bridge on 2026-12-09; the 78 tool names equal ferrite-labs docs/directory-submissions/tool-annotations.json",
   "capturedAt": "2026-12-09",
   "tools": {

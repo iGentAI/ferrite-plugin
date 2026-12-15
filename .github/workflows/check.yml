@@ -42,8 +42,10 @@ jobs:
       - run: .github/lint/run.sh
 
   # The bundled page-app starter must validate, pass the local gate, compile
-  # and pass its tests with the CLI this plugin pins. The CLI comes through the
-  # plugin's own installer, so its hosted download path is exercised too.
+  # and pass its tests with the CLI this plugin pins, by the steps the skill
+  # gives, and every command the documents cite must be one that CLI has. The CLI
+  # comes through the plugin's own installer, so its hosted download path is
+  # exercised too.
   starter:
     runs-on: ubuntu-24.04
     steps:
@@ -55,3 +57,7 @@ jobs:
           skills/ferrite/scripts/install-cli.sh --bin-dir "$RUNNER_TEMP/bin"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: .github/check-starter.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: node .github/check-cli-citations.mjs

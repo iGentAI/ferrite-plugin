@@ -2,4 +2,5 @@ mcp
 lib
 artifacts
 .github/refresh-mcp-catalog.mjs
+.github/check-cli-citations.mjs
 .github/tests

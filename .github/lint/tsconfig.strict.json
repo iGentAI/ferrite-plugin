@@ -6,6 +6,8 @@
     "../../artifacts/ferrite-cli-runner.mjs",
     "../../lib/instance-urls.mjs",
     "../refresh-mcp-catalog.mjs",
+    "../check-cli-citations.mjs",
+    "../tests/cli-citations.test.mjs",
     "../tests/fixture.mjs",
     "../tests/mcp-catalog-contract.test.mjs",
     "../tests/ferrite-cli-runner.test.mjs",
