@@ -45,7 +45,9 @@ export function sha256(bytes) {
 /**
  * A POSIX shell script standing in for the CLI. Every call is appended to
  * $FAKE_FERRITE_LOG; `exit-with N` exits N so a test can see the exit status
- * pass through.
+ * pass through, and `wait` prints its process id and waits to be stopped.
+ * $FAKE_FERRITE_ACCOUNT makes `account` fail: `unavailable` as a server error
+ * does, `unknown` as a login the platform does not know, until `login` runs.
  * @param {string} version the version `--version` reports
  */
 export function fakeCli(version = VERSION) {
@@ -54,8 +56,18 @@ if [ -n "\${FAKE_FERRITE_LOG:-}" ]; then printf '%s\\n' "$*" >> "$FAKE_FERRITE_L
 case "\${1:-}" in
   --version) printf 'ferrite ${version}\\nsdk-twin: sha256:${"0".repeat(64)}\\n' ;;
   add) exit 0 ;;
-  login) exit 0 ;;
-  account) printf 'account: acct_fake\\n' ;;
+  login) : > "$HOME/signed-in"; printf 'the previous login was kept at /backup/credentials\\n' ;;
+  account)
+    case "\${FAKE_FERRITE_ACCOUNT:-}" in
+      unavailable) printf 'error: MCP HTTP 503\\n' >&2; exit 2 ;;
+      unknown)
+        if [ ! -f "$HOME/signed-in" ]; then
+          if [ "\${2:-}" = "--json" ]; then printf '{"reason":"LOGIN_UNKNOWN_TO_PLATFORM"}\\n'; exit 3; fi
+          printf 'error: this login is not known to the platform\\n' >&2; exit 2
+        fi ;;
+    esac
+    printf 'account: acct_fake\\n' ;;
+  wait) printf '%s\\n' "$$"; exec sleep 60 ;;
   exit-with) exit "$2" ;;
   *) printf 'fake ferrite ran with: %s\\n' "$*" ;;
 esac

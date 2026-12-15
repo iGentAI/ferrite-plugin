@@ -100,12 +100,22 @@ function sha256(filename) {
   return createHash("sha256").update(fs.readFileSync(filename)).digest("hex")
 }
 
+// A linked file (settings kept in a dotfiles repository) is replaced where it
+// really is, so the link stays.
 function atomicWrite(filename, content, mode = 0o600) {
   fs.mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 })
-  const temporary = `${filename}.${process.pid}.tmp`
+  let destination = filename
+  if (fs.lstatSync(filename, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    try {
+      destination = fs.realpathSync(filename)
+    } catch {
+      throw new Error(`${filename} is a link to a file that does not exist; fix or remove it and run setup again`)
+    }
+  }
+  const temporary = `${destination}.${process.pid}.tmp`
   fs.writeFileSync(temporary, content, { mode })
   fs.chmodSync(temporary, mode)
-  fs.renameSync(temporary, filename)
+  fs.renameSync(temporary, destination)
 }
 
 function commandPath(name) {
@@ -330,9 +340,6 @@ function placeExecutable(candidate) {
   fs.chmodSync(next, 0o755)
   fs.renameSync(next, executable)
 
-  if (!process.env.FERRITE_SETUP_BIN_DIR && !isOnShellPath(binDir)) {
-    addBinDirToShell(binDir)
-  }
   return executable
 }
 
@@ -340,16 +347,30 @@ function isLoopback(hostname) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "::1"
 }
 
-function addBinDirToShell(binDir) {
+// The file the person's shell reads in a new terminal, or null for a shell
+// whose syntax setup does not write. A macOS terminal starts bash as a login
+// shell, which reads the first of three profiles and not .bashrc.
+function shellProfile() {
   const shell = path.basename(process.env.SHELL || "")
-  const profile = shell === "bash" ? path.join(home, ".bashrc") : path.join(home, ".zshrc")
+  if (shell === "zsh") return path.join(home, ".zshrc")
+  if (shell !== "bash") return null
+  if (process.platform !== "darwin") return path.join(home, ".bashrc")
+  const profiles = [".bash_profile", ".bash_login", ".profile"].map((name) => path.join(home, name))
+  return profiles.find((profile) => fs.existsSync(profile)) ?? profiles[0]
+}
+
+// Returns the profile that puts `binDir` on the PATH, or null when none does.
+function addBinDirToShell(binDir) {
+  const profile = shellProfile()
+  if (!profile) return null
   const marker = "# Added by Ferrite setup"
   const exportLine = `export PATH="${binDir.replace(home, "$HOME")}:$PATH"`
   const current = fs.existsSync(profile) ? fs.readFileSync(profile, "utf8") : ""
-  if (current.includes(marker) || current.includes(exportLine)) return
+  if (current.includes(exportLine)) return profile
   const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n"
   const mode = fs.existsSync(profile) ? fs.statSync(profile).mode & 0o777 : 0o600
   atomicWrite(profile, `${current}${separator}${marker}\n${exportLine}\n`, mode)
+  return profile
 }
 
 function installBridge() {
@@ -592,6 +613,17 @@ function selectedEndpoint() {
   return url.href
 }
 
+// Whether the platform itself says it does not know the stored login, as after
+// a trial expires. Any other failure says nothing about the login.
+function loginIsUnknown(executable) {
+  const read = run(executable, ["account", "--json"], { allowFailure: true })
+  try {
+    return JSON.parse(read.stdout).reason === "LOGIN_UNKNOWN_TO_PLATFORM"
+  } catch {
+    return false
+  }
+}
+
 function ensureLogin(executable) {
   if (args.has("--skip-login")) return null
   const ENDPOINT = selectedEndpoint()
@@ -601,11 +633,19 @@ function ensureLogin(executable) {
   let account
   if (endpointKey(storedEndpoint()) === endpointKey(ENDPOINT)) {
     account = run(executable, ["account"], { allowFailure: true })
+    if (account.status !== 0 && !loginIsUnknown(executable)) {
+      const detail = account.stderr.trim() || account.stdout.trim() || "no reason given"
+      throw new Error(`the stored login could not be checked (${detail}). It was kept, and no trial was started. Run setup again, or use --skip-login to finish without checking it.`)
+    }
   }
   if (account?.status !== 0) {
     const login = run(executable, ["login", "--endpoint", ENDPOINT, "--ephemeral"], { allowFailure: true })
     if (login.status !== 0) {
       throw new Error(login.stderr.trim() || "Ferrite login failed")
+    }
+    if (account) {
+      const kept = login.stdout.split("\n").find((line) => line.startsWith("the previous login was kept at "))
+      process.stdout.write(`! The stored login is not known to ${ENDPOINT}, so setup started a new trial${kept ? `; ${kept.trim()}` : ""}.\n`)
     }
     account = run(executable, ["account"], { allowFailure: true })
   }
@@ -632,6 +672,16 @@ try {
   const endpoint = selectedEndpoint() // Refuse an unselected instance before installing or changing client files.
   const cli = await installCliForInstance(endpoint)
   const executable = cli.executable
+  const binDir = path.dirname(executable)
+  const needsPath = !process.env.FERRITE_SETUP_BIN_DIR && !isOnShellPath(binDir)
+  let profile = null
+  if (needsPath && cli.source !== "install.sh") {
+    try {
+      profile = addBinDirToShell(binDir)
+    } catch (error) {
+      process.stderr.write(`! ${error.message}\n`)
+    }
+  }
   const bridge = installBridge()
   const result = configureClients(bridge)
   const account = ensureLogin(executable)
@@ -656,8 +706,10 @@ try {
   }
   if (account) process.stdout.write(`✓ Shared account: ${account}\n`)
   else process.stdout.write("! Login skipped; run ferrite login --ephemeral before using cloud tools.\n")
-  if (!process.env.FERRITE_SETUP_BIN_DIR && !isOnShellPath(path.dirname(executable))) {
-    process.stdout.write(`✓ Added ${path.dirname(executable)} to your shell PATH; open a new terminal before running ferrite.\n`)
+  if (needsPath) {
+    process.stdout.write(profile
+      ? `✓ ${profile} puts ${binDir} on your PATH; open a new terminal before running ferrite.\n`
+      : `! ${binDir} is not on your PATH. Add it in your shell's settings before running ferrite.\n`)
   }
   for (const failure of result.failures) process.stderr.write(`! ${failure}\n`)
   if (result.failures.length) process.exit(1)

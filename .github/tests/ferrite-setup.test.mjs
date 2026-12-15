@@ -275,3 +275,64 @@ test("refuses a downloads location with credentials or plain HTTP off loopback",
     assert.match(result.stderr, /downloads location must be an HTTPS URL/);
   }
 });
+
+/** @param {ReturnType<typeof fixture>} where */
+function storedLogin(where) {
+  const credentials = path.join(where.home, ".config", "ferrite", "credentials.toml");
+  fs.mkdirSync(path.dirname(credentials), { recursive: true });
+  fs.writeFileSync(credentials, 'endpoint = "https://mcp.example.test/mcp"\naccount_id = "durable"\ntoken = "keep-me"\n', { mode: 0o600 });
+  return () => fs.readFileSync(path.join(where.base, "ferrite.log"), "utf8").split("\n").filter((line) => line.startsWith("login"));
+}
+
+test("keeps a stored login that could not be checked, and starts no trial", { skip }, async () => {
+  const where = fixture();
+  const logins = storedLogin(where);
+  const result = await setup(where, ["--bundled-cli"], { FERRITE_BASE_DOMAIN: "example.test", FAKE_FERRITE_ACCOUNT: "unavailable" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /could not be checked \(error: MCP HTTP 503\)\. It was kept, and no trial was started/);
+  assert.deepEqual(logins(), []);
+});
+
+test("starts a trial over a login the platform does not know, and says where the old one is", { skip }, async () => {
+  const where = fixture();
+  const logins = storedLogin(where);
+  const result = await setup(where, ["--bundled-cli"], { FERRITE_BASE_DOMAIN: "example.test", FAKE_FERRITE_ACCOUNT: "unknown" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(logins(), ["login --endpoint https://mcp.example.test/mcp --ephemeral"]);
+  assert.match(result.stdout, /not known to https:\/\/mcp\.example\.test\/mcp, so setup started a new trial; the previous login was kept at \/backup\/credentials/);
+});
+
+test("edits linked settings where they are and leaves the links", { skip }, async () => {
+  const where = fixture();
+  const dotfiles = path.join(where.base, "dotfiles");
+  const opencode = path.join(where.base, "config", "opencode", "opencode.json");
+  const zshrc = path.join(where.home, ".zshrc");
+  for (const directory of [dotfiles, path.dirname(opencode), where.home]) fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(dotfiles, "zshrc"), "# mine\n");
+  fs.writeFileSync(path.join(dotfiles, "opencode.json"), '{ "theme": "dark" }\n');
+  fs.symlinkSync(path.join(dotfiles, "zshrc"), zshrc);
+  fs.symlinkSync(path.join(dotfiles, "opencode.json"), opencode);
+  const result = await setup(where, ["--bundled-cli", "--skip-login"], {
+    FERRITE_BASE_DOMAIN: "example.test",
+    FERRITE_SETUP_BIN_DIR: "",
+    FERRITE_SETUP_CLIENTS: "opencode",
+    PATH: fakeClients(where, ["opencode"]),
+    SHELL: "/bin/zsh",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  for (const link of [zshrc, opencode]) assert.ok(fs.lstatSync(link).isSymbolicLink(), link);
+  assert.equal(fs.readFileSync(path.join(dotfiles, "zshrc"), "utf8"), '# mine\n# Added by Ferrite setup\nexport PATH="$HOME/.local/bin:$PATH"\n');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(dotfiles, "opencode.json"), "utf8")).mcp.ferrite);
+  assert.ok(result.stdout.includes(`${zshrc} puts ${path.join(where.home, ".local", "bin")} on your PATH`), result.stdout);
+});
+
+test("writes the profile each shell reads, and claims nothing for a shell it does not know", { skip }, async () => {
+  const bash = process.platform === "darwin" ? ".bash_profile" : ".bashrc";
+  for (const [shell, profile] of [["/bin/bash", bash], ["/usr/bin/fish", null]]) {
+    const where = fixture();
+    const result = await setup(where, ["--bundled-cli", "--skip-login"], { FERRITE_BASE_DOMAIN: "example.test", FERRITE_SETUP_BIN_DIR: "", SHELL: String(shell) });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fs.readdirSync(where.home).filter((name) => /^\.(?:z|bash|profile)/.test(name)), profile ? [profile] : []);
+    if (!profile) assert.match(result.stdout, /\.local\/bin is not on your PATH\. Add it in your shell's settings/);
+  }
+});
