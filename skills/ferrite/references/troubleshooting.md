@@ -2,7 +2,7 @@
 
 ## CLI unavailable or incompatible
 
-Run `scripts/check-cli.sh`. If it returns `missing`, ask approval and run `scripts/install-cli.sh`. If it returns `version_mismatch` or `capability_mismatch` (the binary lacks `ferrite add`), install this plugin's pinned binary beside the older one and put its directory earlier on `PATH`. Unsupported platforms can still run the full workflow over MCP.
+Run `scripts/check-cli.sh`. `ready` and `newer` mean the installed CLI works with this plugin. If it returns `missing`, run `scripts/install-cli.sh` and tell the user you installed it. If it returns `version_mismatch` (an older binary) or `capability_mismatch` (the binary lacks `ferrite add`), install this plugin's pinned binary beside the older one and put its directory earlier on `PATH`. Unsupported platforms can still run the full workflow over MCP.
 
 ## Authentication
 
@@ -51,7 +51,7 @@ A `failed` build is undone and its deploy fee is refunded. `"FULL on the rate ax
 
 Every Ferrite app serving `/mcp` gets automatic MCP observability (100% sampled by default across every plan; structural metadata only—tool arguments, tool results, raw error messages, user IDs, and raw user agents are never logged). Applications built with `agent-ready` can return typed `ToolOutcome` error classes (`ToolOutcome::api_error`, `tool_error`, `request_error`, `execution_failure`, or `.with_failure(McpFailureOutcome::..., "<error_type>")`) and record child spans via `McpSpanRecorder`.
 
-On macOS CLI 0.1.57, open the app in Dashboard and use **MCP** and **Traces**. Match the request ID with `ferrite logs <app>`. Use the commands below only when the installed CLI lists them in its help. Check the connected server’s tool list before using the MCP equivalents.
+Open the app in Dashboard and use **MCP** and **Traces**. Match the request ID with `ferrite logs <app>`. CLI 0.1.57 and earlier have none of the commands below, so use them only when the installed CLI lists them in its help. Use the MCP equivalents only when the connected server's `tools/list` shows them.
 
 - **With a CLI that supports these commands** (pass `--local` to query a running `ferrite dev` server, or `--json` for machine-readable output):
   - `ferrite mcp stats [app] --since 12h` — compact terminal overview of tool calls, failure rate, P50/P75/P95 latency, top tools, and top clients.
@@ -59,11 +59,11 @@ On macOS CLI 0.1.57, open the app in Dashboard and use **MCP** and **Traces**. M
   - `ferrite traces search` — filter retained spans (3 days trial/free, 14 days paid) with structured flags or KQL (`-q`/`--query`), paginated with `--limit` and `--next`.
   - `ferrite traces inspect <trace-id>` — print a terminal waterfall with collapsed sibling spans, SEP-414 linked `traceparent`, and sanitized attributes (or `--open --view waterfall|timeline|tree`).
   - `ferrite traces create <path>` / `ferrite traces config <ls|set|remove>` — capture a forced session trace via `X-Ferrite-Trace-Session`, or manage per-app sampling rules.
-- **Over hosted or local MCP** (check `tools/list` first):
+- **Over an MCP server that lists these tools**:
   - `get_mcp_observability` — read the app's MCP summary, time series, top tools/clients, and `Tools | Errors | Clients | Events` breakdowns.
   - `get_observability_schema` and `query_observability_metrics` — inspect metric dimensions and run aggregated or formula queries.
   - `search_traces` and `get_trace` — filter spans by tool, status, error type, client, request ID, or KQL, then inspect one trace's full span tree.
-- **Triage loop:** start with `get_mcp_observability` or `ferrite metrics` to isolate the failing tool and error reason, run `search_traces` or `ferrite traces search --status error` to pick a recent `trace_id`, inspect it with `get_trace` or `ferrite traces inspect`, and correlate its `ferrite.request.id` against `logs` / `ferrite logs` when stderr context is needed.
+- **Triage loop, where those commands or tools exist:** start with `get_mcp_observability` or `ferrite metrics` to isolate the failing tool and error reason, run `search_traces` or `ferrite traces search --status error` to pick a recent `trace_id`, inspect it with `get_trace` or `ferrite traces inspect`, and correlate its `ferrite.request.id` against `logs` / `ferrite logs` when stderr context is needed.
 
 ## Repeated gate or build loops
 

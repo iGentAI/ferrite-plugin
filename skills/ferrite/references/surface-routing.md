@@ -24,7 +24,7 @@ Reach for Ferrite MCP for:
 
 Avoid reconstructing a local source tree through repeated MCP calls when the CLI can inspect or submit it directly, and avoid shelling out merely to reformat structured JSON already returned by MCP.
 
-Against upstream Ferrite Core, MCP alone is a complete workflow for building, deploying, operating, and recovering apps (`mcp-operations.md`). When using the CLI, run only the version pinned by this plugin (`scripts/check-cli.sh` reports `ready`); an older binary can submit a duplicate charged build where the pinned CLI reattaches safely.
+Against upstream Ferrite Core, MCP alone is a complete workflow for building, deploying, operating, and recovering apps (`mcp-operations.md`). When using the CLI, run the version pinned by this plugin or a newer one (`scripts/check-cli.sh` reports `ready` or `newer`); an older binary can submit a duplicate charged build where the pinned CLI reattaches safely.
 
 ## Safety
 

@@ -97,7 +97,7 @@ The MCP-only path is self-contained: an agent with an endpoint and bearer token 
 
 An empty writable workspace with a shell and a compatible Ferrite CLI is a local project: scaffold through the CLI and run local checks and tests before the first MCP call or remote mutation. Start on MCP only when no writable shell or compatible CLI exists. Do not probe unrelated configs, install or mock a replacement CLI without permission, or deploy a dummy connectivity probe ahead of the requested app.
 
-When `FERRITE_CLI_BIN` is set, use that exact binary throughout the session; otherwise invoke `ferrite`. Run both `--version` and `add --help` before any package workflow. A `0.1.x` binary is compatible only if the required subcommand exists. If the CLI is missing, incompatible, or lacks `add`, run `scripts/install-cli.sh` and tell the user you installed it (pass `--force` only to replace an owned incompatible install); a request to build or host an app on Ferrite covers installing Ferrite's own CLI. The installer is non-root, checksum-verified, and idempotent. If the platform artifact is unavailable, continue with MCP and tell the user that local CLI workflows are unavailable.
+When `FERRITE_CLI_BIN` is set, use that exact binary throughout the session; otherwise invoke `ferrite`. Run both `--version` and `add --help` before any package workflow. A binary is compatible when it is this plugin's pinned version or newer and has `add`, which `scripts/check-cli.sh` checks. If the CLI is missing, incompatible, or lacks `add`, run `scripts/install-cli.sh` and tell the user you installed it (pass `--force` only to replace an owned incompatible install); a request to build or host an app on Ferrite covers installing Ferrite's own CLI. The installer is non-root, checksum-verified, and idempotent. If the platform artifact is unavailable, continue with MCP and tell the user that local CLI workflows are unavailable.
 
 ```text
 ferrite new --with-tests --target upstream alloy <name>
@@ -142,7 +142,7 @@ Load only the reference document needed for the task at hand:
 
 ## Monitoring and debugging MCP servers
 
-Open the app in Dashboard. Use **MCP** to identify the failing tool and **Traces** to inspect a request. Match its request ID against the logs. The published macOS CLI 0.1.57 lacks `mcp stats`, `metrics` and `traces`. Check `ferrite --help` before using the [terminal troubleshooting commands](references/troubleshooting.md#monitoring-and-debugging-an-apps-mcp-server).
+Open the app in Dashboard. Use **MCP** to identify the failing tool and **Traces** to inspect a request. Match its request ID against the logs. CLI 0.1.57 and earlier have no `mcp stats`, `metrics` or `traces`. Check `ferrite --help` before using the [terminal troubleshooting commands](references/troubleshooting.md#monitoring-and-debugging-an-apps-mcp-server).
 
 ## Accounts, trials and running cost
 

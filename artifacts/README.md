@@ -1,28 +1,8 @@
-# CLI artifacts
+# Setup script and npm runner
 
-The plugin installer accepts only an artifact listed in `SHA256SUMS`, verifies
-it before extraction, checks archive paths and the embedded CLI version, and
-probes the required command surface before an atomic non-root install.
+This directory holds source only. The CLI archives and their `SHA256SUMS` are added when a release bundle is packaged, and the checksums the skill's installer uses are in `skills/ferrite/scripts/SHA256SUMS`.
 
-The directory keeps the archives of the current release (`../VERSION`) and of
-the previous one, which a fleet still on that release may need. When a release
-is cut, delete the archives two releases back together with their
-`SHA256SUMS` rows; older archives remain in git history.
+- `ferrite-setup.mjs` installs the Ferrite CLI, copies the MCP bridge into the user's data directory, and registers it with Codex, Claude Code, OpenCode and Pi. `https://downloads.ferrite.cloud/install.sh` runs it. It accepts a published CLI only when the release key signed the checksum list, and a bundled one only when its checksum matches.
+- `ferrite-cli-runner.mjs` is the entry point of the npm-compatible archive. It verifies the bundled archive, installs the binary in a versioned user cache, verifies that copy on each run, and forwards arguments and signals to the CLI.
 
-Release archive naming is:
-
-```text
-ferrite-cli-<version>-<target>.tar.gz
-```
-
-Supported target names are `darwin-arm64`, `darwin-x86_64`,
-`linux-x86_64`, and `linux-arm64`. A plugin release contains only targets that
-were built and verified against the plugin's required command surface; an
-absent target fails explicitly and leaves MCP available. The current bundle is
-verified for `darwin-arm64`, `linux-x86_64` and `linux-arm64`; all three
-binaries expose the same versioned CLI and required command surface.
-
-`ferrite-cli-runner.mjs` is the entry point for the npm-compatible archive on
-the documentation site. It verifies the bundled archive, installs the selected
-binary in a versioned user cache, verifies that cached binary on each run, and
-forwards arguments and signals to the CLI.
+An archive is named `ferrite-cli-<version>-<target>.tar.gz`. Releases cover `darwin-arm64`, `linux-x86_64` and `linux-arm64`. On another platform both scripts stop with a message, and the hosted MCP server still works.

@@ -26,15 +26,8 @@ The plugin's own files (the skill, the MCP bridge, and the installer scripts) ar
 
 Each `ferrite-cli-<version>-<target>.tar.gz` archive contains the `ferrite` executable and the repository `LICENSE` file under the same MIT licence terms, with no separate end-user licence agreement.
 
-## Packaging and versions
+## Requirements and updates
 
-Validate and package release archives from the Ferrite Labs repository root. A release publishes `darwin-arm64`, `linux-x86_64`, and `linux-arm64`; distributable bundles are cut once all three archives are packaged. Pass `--cross` when the binary was cross-built and cannot run on the packaging host:
+The bridge needs Node.js 18 or newer. It reads the login that `ferrite login` stores in `~/.config/ferrite/credentials.toml` and sends it only to the endpoint it was issued for. Run the installer again to update the CLI and the bridge together; it keeps a login that still works.
 
-```sh
-node scripts/validate-ferrite-plugin.mjs
-scripts/package-ferrite-plugin.sh /path/to/ferrite-binary darwin-arm64
-```
-
-Use the packaged 0.1.50 CLI: its local deploy journal lets `ferrite deploy resume` recover an interrupted deployment without submitting a duplicate build. Against upstream Ferrite Core, start a trial account with `ferrite login --ephemeral` (kept through the link `ferrite claim --link` prints), join an account the person already has with `ferrite login --sign-in`, or create a durable account by name for a script with `ferrite login --id <name>`; `ferrite agent connect` and `ferrite agent recover` depend on dashboard tools upstream Core does not serve. Preserve the configured instance endpoint and account during installation.
-
-See [Ferrite Agent Plugin](../../docs/ferrite-agent-plugin.md) for client installation, authentication, compatibility, updates, and troubleshooting.
+To start without the trial the installer opens, sign in to an account you already have with `ferrite login --sign-in`. `ferrite deploy resume` picks up an interrupted deployment without submitting it again.

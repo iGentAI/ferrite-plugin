@@ -1,5 +1,5 @@
 // @ts-check
-// Every MCP tool and argument the skill, its references and rules/ cite must be
+// Every MCP tool and argument the skills, their references and rules/ cite must be
 // a real tool and argument in the pinned catalog (.github/mcp-catalog.json).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -25,21 +25,19 @@ const NOT_TOOLS = new Map([
   ["verify_token", "a field claim_domain returns, not a tool"],
   ["test_failed", "a build_status state, not a tool"],
 ]);
-// Baseline of real mismatches found when this test was written (2026-12-09):
-// commit 230e824 documents these as hosted MCP tools, but mcp.ferrite.cloud does
-// not serve them. The local `ferrite mcp-serve` source has similarly named
-// remote_* and local_* tools. Remove an entry once the prose or the server is fixed.
+// Tools the troubleshooting reference offers only where `tools/list` shows them;
+// mcp.ferrite.cloud does not serve them yet. Remove an entry once it does.
 const UNSERVED_BASELINE = new Map([
-  ["get_mcp_observability", "troubleshooting.md and mcp-operations.md"],
-  ["get_observability_schema", "troubleshooting.md and mcp-operations.md"],
-  ["query_observability_metrics", "troubleshooting.md and mcp-operations.md"],
-  ["search_traces", "troubleshooting.md and mcp-operations.md"],
-  ["get_trace", "troubleshooting.md and mcp-operations.md"],
+  ["get_mcp_observability", "troubleshooting.md"],
+  ["get_observability_schema", "troubleshooting.md"],
+  ["query_observability_metrics", "troubleshooting.md"],
+  ["search_traces", "troubleshooting.md"],
+  ["get_trace", "troubleshooting.md"],
 ]);
 const TOOL_SHAPED = /^(?:get|list|search|query|set|delete|create|update|read|deploy|rcs|claim|remove|verify|bind|cancel|describe|estimate|provision|rollback|promote|mint|fund|rotate|revoke|confirm|cut|test|preview|retry|submit|explain|validate)_[a-z0-9_]+$/;
 
 function documents() {
-  const files = [join(root, "skills/ferrite/SKILL.md")];
+  const files = [join(root, "skills/ferrite/SKILL.md"), join(root, "skills/rsx-app-development/SKILL.md")];
   for (const directory of ["skills/ferrite/references", "rules"]) {
     for (const name of readdirSync(join(root, directory)).sort()) {
       if (name.endsWith(".md")) files.push(join(root, directory, name));
