@@ -142,7 +142,7 @@ Load only the reference document needed for the task at hand:
 
 ## Monitoring and debugging MCP servers
 
-Every Ferrite app serving `/mcp` gets automatic MCP observability (100% sampled on every plan; structural metadata only, never tool arguments, results, raw error messages, user IDs or raw user agents). To triage a failing tool, start from `ferrite mcp stats` or `ferrite metrics`, pick an error trace with `ferrite traces search --status error`, inspect it, and correlate its `ferrite.request.id` with the logs. The full CLI and MCP command list, typed `ToolOutcome` errors and the triage loop are in [Monitoring and debugging an app's MCP server](references/troubleshooting.md#monitoring-and-debugging-an-apps-mcp-server).
+Open the app in Dashboard. Use **MCP** to identify the failing tool and **Traces** to inspect a request. Match its request ID against the logs. The published macOS CLI 0.1.57 lacks `mcp stats`, `metrics` and `traces`. Check `ferrite --help` before using the [terminal troubleshooting commands](references/troubleshooting.md#monitoring-and-debugging-an-apps-mcp-server).
 
 ## Accounts, trials and running cost
 

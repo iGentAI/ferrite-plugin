@@ -51,7 +51,9 @@ A `failed` build is undone and its deploy fee is refunded. `"FULL on the rate ax
 
 Every Ferrite app serving `/mcp` gets automatic MCP observability (100% sampled by default across every plan; structural metadata only—tool arguments, tool results, raw error messages, user IDs, and raw user agents are never logged). Applications built with `agent-ready` can return typed `ToolOutcome` error classes (`ToolOutcome::api_error`, `tool_error`, `request_error`, `execution_failure`, or `.with_failure(McpFailureOutcome::..., "<error_type>")`) and record child spans via `McpSpanRecorder`.
 
-- **With the CLI** (pass `--local` to query a running `ferrite dev` server, or `--json` for machine-readable output):
+On macOS CLI 0.1.57, open the app in Dashboard and use **MCP** and **Traces**. Match the request ID with `ferrite logs <app>`. Use the commands below only when the installed CLI lists them in its help. Check the connected server’s tool list before using the MCP equivalents.
+
+- **With a CLI that supports these commands** (pass `--local` to query a running `ferrite dev` server, or `--json` for machine-readable output):
   - `ferrite mcp stats [app] --since 12h` — compact terminal overview of tool calls, failure rate, P50/P75/P95 latency, top tools, and top clients.
   - `ferrite metrics` and `ferrite metrics schema` — query `ferrite.rpc.duration_ms` (and `ferrite.rpc.mcp_event_delivery.duration_ms`) with `--aggregation`, `-q` KQL, `--group-by`, and `--data` multi-metric formula expressions across 35 UTC days of rollups (renders Unicode sparklines).
   - `ferrite traces search` — filter retained spans (3 days trial/free, 14 days paid) with structured flags or KQL (`-q`/`--query`), paginated with `--limit` and `--next`.

@@ -10,6 +10,10 @@ This plugin teaches your coding agent to build, verify, deploy, and operate Ferr
 
 One repository serves every agent. Each step below installs the Ferrite skill and the hosted MCP server where the agent has a plugin format, and the hosted MCP server alone where it does not. The first Ferrite tool that needs an account opens Ferrite's connect page in your browser.
 
+### Install the skills separately
+
+For an agent that supports skills.sh, run `npx skills add iGentAI/ferrite-plugin --skill ferrite rsx-app-development`. Choose `ferrite` for general app development and deployment, or `rsx-app-development` for server-rendered Rust pages and actions. You can install either skill by naming just that one. A skills-only install leaves the MCP connection to your agent.
+
 ### Claude Code (app or terminal)
 
 Paste inside Claude Code chat:
