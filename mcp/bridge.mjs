@@ -13,6 +13,12 @@ const TIMEOUT_MS = 360_000;
 const buildPollMs = () => Number(process.env.FERRITE_MCP_BUILD_POLL_MS || 5_000);
 const buildWatchMs = () => Number(process.env.FERRITE_MCP_BUILD_WATCH_MS || 300_000);
 const DEPLOY_TRACKER_MAX = 256;
+/// How long a deploy whose reply was never read may still turn up. A build of unchanged source is listed only once it is
+/// charged, after it finishes, so this is the CLI's own 30 minutes. The variable can only shorten it.
+const DEPLOY_SETTLE_MS = 30 * 60_000;
+const deploySettleMs = () => Math.min(DEPLOY_SETTLE_MS, Number(process.env.FERRITE_DEPLOY_SETTLE_MS || DEPLOY_SETTLE_MS) || DEPLOY_SETTLE_MS);
+/// A build id carries its mint time by the platform's clock, which may differ from this one by this much.
+const MINT_CLOCK_SKEW_MS = 10_000;
 const deployTrackerSalt = randomBytes(32);
 const deployByDigest = new Map();
 const deployByBuild = new Map();
@@ -1590,7 +1596,8 @@ function redactSecrets(text, secrets) {
   return out;
 }
 
-/// One POST to the MCP endpoint. Returns `{ body }` or `{ failure }`.
+/// One POST to the MCP endpoint. Returns `{ body }` or `{ failure }`. A failure is `uncertain` when the platform may
+/// have acted on the request: a server error, or a success whose body does not answer it.
 ///
 /// Two rules, both learned from a deploy that died illegibly (D-18):
 ///  - the HTTP status is checked BEFORE the body is parsed. A 502 from a proxy
@@ -1618,6 +1625,22 @@ export function loginUnknownAdvice(target) {
     "account through this connection and do not delete ~/.config/ferrite/credentials.toml. To continue, run (or ask " +
     `the user to run) \`${trial}\` for a fresh trial account, or import a Dashboard API token (a private file ` +
     `holding endpoint, account_id and token) with \`${imported}\`; this bridge then uses the new login.`;
+}
+
+/// What to do when the platform wants a login and this process has none it may send there.
+function noLoginAdvice(target) {
+  const elsewhere = credentialBindingMismatch(target);
+  if (elsewhere?.bound === UNBOUND_ENV_TOKEN) {
+    return `The token in the environment was not sent, because nothing says which endpoint it belongs to. Set FERRITE_MCP_ENDPOINT beside it.`;
+  }
+  if (elsewhere) {
+    return `The Ferrite login here belongs to ${elsewhere.bound}, so it was not sent to ${target}. Point ` +
+      "FERRITE_MCP_ENDPOINT at the endpoint the login belongs to, or sign in to this one with " +
+      `\`ferrite login --endpoint ${target} --sign-in\`.`;
+  }
+  return `No usable Ferrite login is stored on this computer. Run \`ferrite login --endpoint ${target} --sign-in\` for an account ` +
+    `the person already has, or \`ferrite login --endpoint ${target} --ephemeral\` for a trial, then reconnect this MCP ` +
+    "server if the client shows it as failed.";
 }
 
 function mirroredNameFor(method, params) {
@@ -1710,19 +1733,26 @@ async function postMcp(target, { id, method, params, bearer, signal }) {
     return { failure: `Ferrite MCP HTTP 401 Unauthorized: ${loginUnknownAdvice(target)}`, loginUnknown: true };
   }
   const body = parseJsonOrSse(text, response.headers.get("content-type") ?? "");
+  const signIn = response.status === 401 && !bearer ? ` ${noLoginAdvice(target)}` : "";
   if (!response.ok) {
     // SEP-2575 (MCP 2026-07-28): servers return structured JSON-RPC errors over HTTP 400/404.
     if (body && body.jsonrpc === "2.0" && body.id === id && body.error) {
       return { body };
     }
     const detail = text ? `: ${compact(redactSecrets(text.replace(/\s+/g, " ").trim(), secrets))}` : "";
-    return { failure: `Ferrite MCP HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}${detail}` };
+    return {
+      failure: `Ferrite MCP HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}${detail}${signIn && `.${signIn}`}`,
+      uncertain: response.status >= 500,
+    };
   }
   if (!body) {
-    return { failure: `Ferrite MCP returned invalid JSON: ${compact(redactSecrets(text, secrets))}` };
+    return { failure: `Ferrite MCP returned invalid JSON: ${compact(redactSecrets(text, secrets))}`, uncertain: true };
   }
   if (body.jsonrpc !== "2.0" || body.id !== id) {
-    return { failure: `Ferrite MCP returned an invalid response: ${compact(redactSecrets(JSON.stringify(body), secrets))}` };
+    return {
+      failure: `Ferrite MCP returned an invalid response: ${compact(redactSecrets(JSON.stringify(body), secrets))}`,
+      uncertain: true,
+    };
   }
   return { body };
 }
@@ -1876,6 +1906,13 @@ async function platformTools(target, bearer, signal) {
   } catch {
     return null;
   }
+}
+
+/// Whether the endpoint's own tool list says it is upstream Core, remembered once it does.
+async function recognisedUpstream(target) {
+  const catalog = await platformTools(target, bearerToken(target), AbortSignal.timeout(30_000));
+  if (isUpstreamCatalog(catalog)) faces.set(targetKey(target), "upstream");
+  return isUpstreamFace(target);
 }
 
 function toolErrorReply(message, payload) {
@@ -2191,10 +2228,58 @@ function duplicateDeployReply(message, tracked) {
     next_action: tracked.state === "deployed"
       ? "status and application read-back"
       : tracked.state === "unknown"
-        ? "rcs_log for the application (its newest commit is 'deploy <build_id>: ...' if the lost submission arrived), then build_status"
-        : "build_status",
+        ? `rcs_log for the application (its newest commit is 'deploy <build_id>: ...' if the lost submission arrived), then build_status. No build of it is visible yet; an identical deploy is accepted ${Math.round(deploySettleMs() / 60_000)} minutes after the lost one if none appears`
+        : tracked.recovered
+          ? "build_status with this build_id: rcs_log or account_statement shows it as the build the unread reply started"
+          : "build_status",
     source_digest: tracked.sourceHash,
   });
+}
+
+/// The answer for a `deploy_source` whose reply was not read. On upstream a repeat is a second charged build, so the
+/// identical resubmission is held (`settleUnknownDeploy`) and the caller is told how to find the build by reading.
+function unknownDeployReply(message, deployIdentity, sentAt, reason) {
+  trackerSet(deployIdentity.key, { ...deployIdentity, buildId: null, state: "unknown", sentAt, endedAt: Date.now() });
+  return toolErrorReply(message, {
+    code: "DEPLOY_SUBMIT_UNKNOWN",
+    error: `deploy_source was sent and its reply was not read (${reason}). The platform may have started a build. Nothing was resubmitted, and you must not resubmit.`,
+    next_action: `call rcs_log {app: "${deployIdentity.app}"}: a started build is its newest commit, "deploy <build_id>: n file(s)". Follow that build_id with build_status. A build of unchanged source makes no commit and appears in account_statement once charged. An identical deploy_source through this connection is held until one of them shows the build, or ${Math.round(deploySettleMs() / 60_000)} minutes pass without one.`,
+    source_digest: deployIdentity.sourceHash,
+  });
+}
+
+/// Look for the build an unread `deploy_source` reply may have started: a build id minted while that request was in
+/// flight, in the application's log or the account's statement. Answers what is now known: the build when there is
+/// exactly one, null when the platform shows none and the settle time has passed, else the tracked attempt unchanged.
+async function settleUnknownDeploy(target, tracked, bearer, signal) {
+  const [log, statement] = await Promise.all([
+    callPlatformTool(target, "rcs_log", { app: tracked.app, limit: 20 }, bearer, signal),
+    callPlatformTool(target, "account_statement", {}, bearer, signal),
+  ]);
+  const listed = new Set();
+  for (const read of [log, statement]) {
+    for (const [id, minted] of JSON.stringify(read.payload ?? null).matchAll(/\bbj-(\d{10,16})-[0-9a-f]+\b/g)) {
+      const at = Number(minted);
+      if (at >= tracked.sentAt - MINT_CLOCK_SKEW_MS && at <= tracked.endedAt + MINT_CLOCK_SKEW_MS && !deployByBuild.has(id)) listed.add(id);
+    }
+  }
+  // The statement covers every application of the account, so a build found there must be this application's.
+  const builds = [];
+  for (const id of listed) {
+    const read = await callPlatformTool(target, "build_status", { build_id: id }, bearer, signal);
+    const state = read.payload?.BuildState;
+    if (typeof state?.state !== "string") return tracked;
+    if (String(state.app ?? "").split("/").pop() === tracked.app) builds.push({ id, state: state.state });
+  }
+  if (builds.length === 1) {
+    const found = { ...tracked, buildId: builds[0].id, state: builds[0].state, recovered: true };
+    trackerSet(tracked.key, found);
+    deployByBuild.set(builds[0].id, tracked.key);
+    return found;
+  }
+  if (builds.length || log.failure || statement.failure || Date.now() - tracked.endedAt < deploySettleMs()) return tracked;
+  deployByDigest.delete(tracked.key);
+  return null;
 }
 
 function upstreamToolGuidance(body) {
@@ -2397,14 +2482,18 @@ async function latestRequest(message, target, cancelled) {
   // The focused cookbooks, the auth explanations and the source/spec preflight describe the FORK's SDK and manifest
   // (managed auth, `IngressReply` without `headers`, the package registry). On an upstream endpoint they would
   // contradict the platform's own documents and gates, so there every such request goes to the platform.
+  /** @type {any} */
+  let localReply = namespacedGuardReply(message);
+  if (!localReply && !isUpstreamFace(target)) {
+    localReply = focusedDocsReply(message, target)
+      ?? focusedResourceReply(message, target)
+      ?? focusedAuthErrorReply(message)
+      ?? currentPreflightReply(message, target);
+    // A client may skip the handshake, or the tool list may have failed during it: ask the platform what it is before
+    // answering for it.
+    if (localReply && await recognisedUpstream(target)) localReply = null;
+  }
   const upstreamFace = isUpstreamFace(target);
-  const localReply = namespacedGuardReply(message)
-    ?? (upstreamFace
-      ? null
-      : focusedDocsReply(message, target)
-        ?? focusedResourceReply(message, target)
-        ?? focusedAuthErrorReply(message)
-        ?? currentPreflightReply(message, target));
   if (localReply) return localReply;
   const incomingMethod = typeof message.method === "string" ? message.method : "";
   const discovering = incomingMethod === "initialize";
@@ -2443,8 +2532,14 @@ async function latestRequest(message, target, cancelled) {
   }
   if (exactTool(toolName, "deploy_source")) {
     deployIdentity = deploymentDigest(args, target);
-    const tracked = !resumingMrtr ? deployByDigest.get(deployIdentity.key) : null;
-    if (tracked) return duplicateDeployReply(message, tracked);
+    let tracked = !resumingMrtr ? deployByDigest.get(deployIdentity.key) : null;
+    if (tracked?.state === "unknown") {
+      const unread = tracked;
+      const caller = typeof args.token === "string" && args.token ? args.token : bearerToken(target);
+      tracked = await settleUnknownDeploy(target, unread, caller, AbortSignal.timeout(30_000)).catch(() => unread);
+    }
+    // Upstream refunds a failed build, and one that found no placement needs only another try.
+    if (tracked && !(upstreamFace && tracked.state === "failed")) return duplicateDeployReply(message, tracked);
     let operationId = args.operation_id;
     if (typeof operationId !== "string" || !/^[0-9a-f]{32}$/.test(operationId)) {
       operationId = deployOperationByDigest.get(deployIdentity.key) ?? randomBytes(16).toString("hex");
@@ -2486,11 +2581,13 @@ async function latestRequest(message, target, cancelled) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   const stop = () => controller.abort(new Error("cancelled by the client"));
+  const sentAt = Date.now();
   if (cancelled?.aborted) stop();
   else cancelled?.addEventListener("abort", stop, { once: true });
   try {
     if (deployIdentity) {
       const catalog = await platformTools(target, bearer, controller.signal);
+      if (isUpstreamCatalog(catalog)) faces.set(targetKey(target), "upstream");
       if (catalog?.has("create_source")) {
         return await durableDeploy(message, target, params.arguments, deployIdentity, params.arguments.operation_id, controller.signal);
       }
@@ -2520,6 +2617,9 @@ async function latestRequest(message, target, cancelled) {
           credentialKept: true,
           next: loginUnknownNext(target),
         });
+      }
+      if (sent.uncertain && deployIdentity && isUpstreamFace(target)) {
+        return unknownDeployReply(message, deployIdentity, sentAt, sent.failure);
       }
       if (sent.failure) return errorReply(message.id, sent.failure);
       body = sent.body;
@@ -2605,17 +2705,7 @@ async function latestRequest(message, target, cancelled) {
       },
     };
   } catch (error) {
-    if (deployIdentity && isUpstreamFace(target)) {
-      // The request left and no reply was read. On upstream a repeat is a second charged build, so the identical
-      // resubmission stays blocked in this process and the caller is told how to find the build by reading.
-      trackerSet(deployIdentity.key, { ...deployIdentity, buildId: null, state: "unknown" });
-      return toolErrorReply(message, {
-        code: "DEPLOY_SUBMIT_UNKNOWN",
-        error: `deploy_source was sent and its reply was not read (${error.message}). The platform may have started a build. Nothing was resubmitted, and you must not resubmit.`,
-        next_action: `call rcs_log {app: "${deployIdentity.app}"}: a started build is its newest commit, "deploy <build_id>: n file(s)". Follow that build_id with build_status. If no such commit exists after a minute, the submission did not arrive and one new deploy_source is safe.`,
-        source_digest: deployIdentity.sourceHash,
-      });
-    }
+    if (deployIdentity && isUpstreamFace(target)) return unknownDeployReply(message, deployIdentity, sentAt, error.message);
     return errorReply(message.id, `Ferrite MCP transport failed: ${error.message}`);
   } finally {
     clearTimeout(timer);

@@ -25,7 +25,11 @@ const meta = (capabilities = {}, version = REVISION) => ({ [PROTOCOL]: version, 
 const seen = [];
 let hold = {};
 let refuseDiscovery = false;
+/// Set per test: answers a request in place of the default platform, or returns undefined to leave it alone.
+let answer = () => undefined;
 beforeEach(() => {
+  answer = () => undefined;
+  delete process.env.FERRITE_DEPLOY_SETTLE_MS;
   seen.length = 0;
   hold = {};
   refuseDiscovery = false;
@@ -39,6 +43,17 @@ const server = createServer(async (request, response) => {
   seen.push({ method: body.method, name, meta: body.params?._meta, headers: request.headers });
   const held = hold[name ?? body.method];
   if (held) await held;
+  const own = answer(name ?? body.method, body);
+  if (own?.status) {
+    response.writeHead(own.status, { "content-type": "application/json" });
+    response.end(own.text);
+    return;
+  }
+  if (own) {
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { content: [], structuredContent: own, isError: false } }));
+    return;
+  }
   let result = { resultType: "complete" };
   if (body.method === "server/discover" && refuseDiscovery) {
     response.setHeader("content-type", "application/json");
@@ -250,4 +265,119 @@ test("what is not a request is refused, and an id in flight is not reused", asyn
   assert.equal((await s.until((m) => m.id === 9)).error.code, -32600);
   s.send({ method: "notifications/cancelled", params: { requestId: 9 } });
   await s.close();
+});
+
+let deploys = 0;
+/// A deploy no other test sends: the bridge remembers each one for the life of the process.
+function deploy() {
+  deploys += 1;
+  return {
+    name: "deploy_source",
+    arguments: { spec: JSON.stringify({ applications: [{ name: "poll" }] }), files: { "src/main.rs": `// ${deploys}` } },
+  };
+}
+const submissions = () => seen.filter((c) => c.name === "deploy_source").length;
+const code = (reply) => reply.result?.structuredContent?.code;
+
+test("a deploy answered by a server error is unknown, and the same deploy is not sent again", async () => {
+  await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+  for (const failure of [{ status: 502, text: "<html>bad gateway</html>" }, { status: 200, text: "cut off {" }]) {
+    seen.length = 0;
+    const call = deploy();
+    answer = (name) => name === "deploy_source" ? failure : undefined;
+    const lost = await ask("tools/call", call);
+    assert.equal(code(lost), "DEPLOY_SUBMIT_UNKNOWN");
+    assert.match(lost.result.structuredContent.next_action, /rcs_log \{app: "poll"\}/);
+    assert.equal(code(await ask("tools/call", call)), "DEPLOY_ALREADY_TRACKED");
+    assert.equal(submissions(), 1);
+  }
+});
+
+test("a deploy the platform refused outright can be sent again", async () => {
+  await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+  const call = deploy();
+  answer = (name) => name === "deploy_source" ? { status: 403, text: '{"error":"forbidden"}' } : undefined;
+  assert.match((await ask("tools/call", call)).error.message, /HTTP 403/);
+  answer = () => undefined;
+  assert.equal((await ask("tools/call", call)).result.structuredContent.ok, "deploy_source");
+  assert.equal(submissions(), 2);
+});
+
+test("an unread deploy is matched to its own build, and is released only when none can still appear", async () => {
+  await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+  const lose = async () => {
+    const call = deploy();
+    answer = (name) => name === "deploy_source" ? { status: 504, text: "" } : undefined;
+    assert.equal(code(await ask("tools/call", call)), "DEPLOY_SUBMIT_UNKNOWN");
+    seen.length = 0;
+    return call;
+  };
+  const found = await lose();
+  const minted = Date.now();
+  const [older, other, own] = [`bj-${minted - 60_000}-aa`, `bj-${minted}-bb`, `bj-${minted}-cc`];
+  answer = (name, body) => {
+    if (name === "rcs_log") return { RcsLog: { commits: [own, older].map((id) => ({ message: `deploy ${id}: 2 file(s)` })) } };
+    if (name === "account_statement") return { Statement: { lines: [{ reason: `deploy fee build=${other} sha=1` }] } };
+    if (name === "build_status") return { BuildState: { state: "building", app: body.params.arguments.build_id === own ? "acct/poll" : "acct/another" } };
+    return undefined;
+  };
+  const matched = await ask("tools/call", found);
+  assert.equal(code(matched), "DEPLOY_ALREADY_TRACKED");
+  assert.equal(matched.result.structuredContent.build_id, own);
+  assert.equal(submissions(), 0);
+
+  const absent = await lose();
+  const nothing = (name) => name === "rcs_log" ? { RcsLog: { commits: [] } } : name === "account_statement" ? { Statement: { lines: [] } } : undefined;
+  answer = nothing;
+  assert.equal(code(await ask("tools/call", absent)), "DEPLOY_ALREADY_TRACKED", "a build may still appear");
+  process.env.FERRITE_DEPLOY_SETTLE_MS = "1";
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  answer = (name) => name === "account_statement" ? { status: 503, text: "" } : nothing(name);
+  assert.equal(code(await ask("tools/call", absent)), "DEPLOY_ALREADY_TRACKED", "an unread statement proves nothing");
+  answer = nothing;
+  assert.equal((await ask("tools/call", absent)).result.structuredContent.ok, "deploy_source");
+  assert.equal(submissions(), 1);
+});
+
+test("without a login the bridge says how to sign in, and why a login was withheld", async () => {
+  answer = () => ({ status: 401, text: '{"error":"unauthorized"}' });
+  const opened = await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+  const called = await ask("tools/call", { name: "account", arguments: {} });
+  for (const reply of [opened, called]) {
+    assert.match(reply.error.message, /^Ferrite MCP HTTP 401/);
+    assert.ok(reply.error.message.includes(`ferrite login --endpoint ${target} --sign-in`), reply.error.message);
+    assert.ok(reply.error.message.includes(`ferrite login --endpoint ${target} --ephemeral`));
+  }
+  process.env.FERRITE_TOKEN = "token-for-another-endpoint";
+  process.env.FERRITE_MCP_ENDPOINT = "https://mcp.example.test/mcp";
+  try {
+    const withheld = await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+    assert.match(withheld.error.message, /belongs to https:\/\/mcp\.example\.test\/mcp, so it was not sent/);
+    assert.doesNotMatch(withheld.error.message, /token-for-another-endpoint/);
+    assert.ok(seen.every((c) => c.headers.authorization === undefined));
+  } finally {
+    delete process.env.FERRITE_TOKEN;
+    delete process.env.FERRITE_MCP_ENDPOINT;
+  }
+});
+
+test("a client that never opened a handshake can deploy to Ferrite Core", async () => {
+  const reply = await ask("tools/call", { ...deploy(), _meta: meta() });
+  assert.equal(reply.result.structuredContent.ok, "deploy_source");
+  assert.equal(submissions(), 1);
+});
+
+test("a failed build may be submitted again, and a deployed one may not", async () => {
+  await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {} });
+  for (const [state, sent] of [["failed", 2], ["deployed", 1]]) {
+    seen.length = 0;
+    const call = deploy();
+    const build = `bj-1700000000000-${state === "failed" ? "f" : "d"}`;
+    answer = (name) => name === "deploy_source" ? { BuildStarted: { build_id: build, app: "poll" } }
+      : name === "build_status" ? { BuildState: { state } } : undefined;
+    await ask("tools/call", call);
+    await ask("tools/call", { name: "build_status", arguments: { build_id: build } });
+    await ask("tools/call", call);
+    assert.equal(submissions(), sent, state);
+  }
 });
