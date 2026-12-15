@@ -118,3 +118,28 @@ test("install-cli.sh rejects unknown arguments", { skip }, () => {
   assert.equal(result.status, 64);
   assert.match(result.stderr, /^usage: install-cli\.sh/);
 });
+
+test("install-cli.sh says a binary cannot run here, and leaves nothing behind", { skip }, () => {
+  const where = plugin({ members: { ferrite: "#!/bin/sh\necho 'no such loader' >&2\nexit 127\n", LICENSE: "MIT\n" } });
+  const result = sh(where, "install-cli.sh");
+  assert.equal(result.status, 71);
+  assert.match(result.stderr, /no such loader\n.*does not run on this machine, so nothing was installed/);
+  assert.doesNotMatch(result.stderr, /does not match pinned version/);
+  assert.deepEqual(fs.readdirSync(where.bin), []);
+});
+
+test("a CLI newer than the pin is compatible and is not replaced", { skip }, () => {
+  for (const [version, newer] of /** @type {const} */ ([["1.2.4", true], ["1.10.0", true], ["2.0.0", true], ["1.2.2", false], ["0.9.9", false], ["unknown", false]])) {
+    const where = plugin();
+    fs.rmSync(where.archive);
+    fs.mkdirSync(where.bin);
+    const cli = path.join(where.bin, "ferrite");
+    fs.writeFileSync(cli, fakeCli(version), { mode: 0o755 });
+    const installed = sh(where, "install-cli.sh");
+    assert.equal(installed.status, newer ? 0 : 73, `${version}: ${installed.stderr}`);
+    assert.equal(fs.readFileSync(cli, "utf8"), fakeCli(version));
+    const checked = sh(where, "check-cli.sh", [], { PATH: `${where.bin}${path.delimiter}/usr/bin${path.delimiter}/bin` });
+    assert.equal(checked.status, newer ? 0 : 2, version);
+    assert.deepEqual(JSON.parse(checked.stdout), { status: newer ? "newer" : "version_mismatch", compatible: newer, expected: VERSION, actual: version, path: cli });
+  }
+});
