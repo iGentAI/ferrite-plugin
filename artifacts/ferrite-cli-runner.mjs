@@ -138,15 +138,21 @@ try {
   process.exit(1)
 }
 
-const child = spawn(executable, process.argv.slice(2), { stdio: "inherit" })
-for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM"])) {
+// Listening starts before the CLI does, so no signal can stop only this process.
+const forwarded = /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"])
+for (const signal of forwarded) {
   process.on(signal, () => child.kill(signal))
 }
+const child = spawn(executable, process.argv.slice(2), { stdio: "inherit" })
 child.on("error", (error) => {
   process.stderr.write(`Ferrite CLI failed to start: ${error.message}\n`)
   process.exit(1)
 })
 child.on("exit", (code, signal) => {
-  if (signal) process.kill(process.pid, signal)
-  else process.exit(code ?? 1)
+  if (!signal) process.exit(code ?? 1)
+  // End the way the CLI ended. The listeners above would catch the signal and
+  // leave a clean exit, which reads as success.
+  for (const name of forwarded) process.removeAllListeners(name)
+  process.exitCode = 128 + (os.constants.signals[signal] ?? 0)
+  process.kill(process.pid, signal)
 })

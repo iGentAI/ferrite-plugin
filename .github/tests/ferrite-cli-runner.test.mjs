@@ -3,7 +3,7 @@
 // archive against SHA256SUMS, caches the binary keyed by the archive digest, and
 // runs it with the caller's arguments and exit status.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -58,6 +58,18 @@ test("verifies, caches and runs the bundled CLI with the caller's arguments", { 
 test("passes the CLI's exit status through", { skip }, () => {
   const fixture = packageRoot({ files: [RUNNER] });
   assert.equal(run(fixture, ["exit-with", "7"]).status, 7);
+});
+
+test("ends by the signal that stopped the CLI, and leaves no CLI running", { skip }, async () => {
+  const fixture = packageRoot({ files: [RUNNER] });
+  for (const signal of /** @type {const} */ (["SIGINT", "SIGTERM", "SIGHUP"])) {
+    const runner = spawn(process.execPath, [path.join(fixture.root, RUNNER), "wait"], { env: hermeticEnv(fixture.base), stdio: ["ignore", "pipe", "inherit"] });
+    const ended = new Promise((resolve) => runner.on("exit", (status, by) => resolve({ status, by })));
+    const cli = await new Promise((resolve) => runner.stdout.once("data", (chunk) => resolve(Number(String(chunk)))));
+    runner.kill(signal);
+    assert.deepEqual(await ended, { status: null, by: signal });
+    assert.throws(() => process.kill(cli, 0), { code: "ESRCH" });
+  }
 });
 
 test("replaces a tampered cached binary with the verified one", { skip }, () => {
