@@ -75,7 +75,7 @@ async fn handle(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io
             let Some(id) = parse_choice(&req.body) else {
                 return Ok(html(req, 400, "<p>Unknown option. <a href=\"/\">Back</a></p>".into()));
             };
-            record(votes, id, &req.idempotency_key).await?;
+            record(votes, id, &request_name(req)).await?;
             let mut r = IngressReply::to(req, 303, b"<meta http-equiv=\"refresh\" content=\"0;url=/\">".to_vec());
             r.headers.push(("location".into(), "/".into()));
             r.headers.push(("content-type".into(), "text/html; charset=utf-8".into()));
@@ -90,7 +90,7 @@ async fn handle(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io
             let Some(id) = choice else {
                 return Ok(json_reply(req, 400, &json!({ "error": "choice must be one of the option ids", "options": option_ids() })));
             };
-            record(votes, id, &req.idempotency_key).await?;
+            record(votes, id, &request_name(req)).await?;
             Ok(json_reply(req, 200, &results(&counts(votes).await?)))
         }
         ("POST", "/mcp") => mcp(votes, req).await,
@@ -110,10 +110,17 @@ async fn counts(votes: &mut StoreClusterClient) -> std::io::Result<[u64; 4]> {
     Ok(counts)
 }
 
+/// What a request is recorded under. The caller chooses its idempotency key,
+/// so the key alone could name another request; add the user's id once the app
+/// has sign-in.
+fn request_name(req: &IngressRequest) -> String {
+    format!("{} {} {}", req.method, req.path, req.idempotency_key)
+}
+
 /// Counts one vote for `id`, once per request: delivery is at least once, so
-/// the request's idempotency key is recorded first.
-async fn record(votes: &mut StoreClusterClient, id: &str, idempotency_key: &str) -> std::io::Result<()> {
-    let seen = format!("seen/{idempotency_key}");
+/// the request is recorded first.
+async fn record(votes: &mut StoreClusterClient, id: &str, request: &str) -> std::io::Result<()> {
+    let seen = format!("seen/{request}");
     if votes.put_if_version(seen.as_bytes(), b"1", None).await?.is_ok() {
         votes.add(format!("count/{id}").as_bytes(), 1).await?;
     }
@@ -212,7 +219,7 @@ async fn mcp(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io::R
         }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),
-        "tools/call" => match call_tool(votes, params, &req.idempotency_key).await? {
+        "tools/call" => match call_tool(votes, params, &request_name(req)).await? {
             Ok(value) => json!({ "content": [{ "type": "text", "text": value.to_string() }], "structuredContent": value }),
             Err(why) => json!({ "content": [{ "type": "text", "text": why }], "isError": true }),
         },
@@ -224,7 +231,7 @@ async fn mcp(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io::R
 async fn call_tool(
     votes: &mut StoreClusterClient,
     params: &Value,
-    idempotency_key: &str,
+    request: &str,
 ) -> std::io::Result<Result<Value, String>> {
     match params["name"].as_str().unwrap_or("") {
         "get_results" => Ok(Ok(results(&counts(votes).await?))),
@@ -232,7 +239,7 @@ async fn call_tool(
             let Some(id) = params["arguments"]["choice"].as_str().and_then(known) else {
                 return Ok(Err(format!("choice must be one of: {}", option_ids().join(", "))));
             };
-            record(votes, id, idempotency_key).await?;
+            record(votes, id, request).await?;
             Ok(Ok(results(&counts(votes).await?)))
         }
         other => Ok(Err(format!("unknown tool {other}"))),
