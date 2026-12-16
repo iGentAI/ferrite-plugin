@@ -75,7 +75,7 @@ async fn handle(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io
             let Some(id) = parse_choice(&req.body) else {
                 return Ok(html(req, 400, "<p>Unknown option. <a href=\"/\">Back</a></p>".into()));
             };
-            record(votes, id, &request_name(req)).await?;
+            record(votes, id, &request_key(req)).await?;
             let mut r = IngressReply::to(req, 303, b"<meta http-equiv=\"refresh\" content=\"0;url=/\">".to_vec());
             r.headers.push(("location".into(), "/".into()));
             r.headers.push(("content-type".into(), "text/html; charset=utf-8".into()));
@@ -90,7 +90,7 @@ async fn handle(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io
             let Some(id) = choice else {
                 return Ok(json_reply(req, 400, &json!({ "error": "choice must be one of the option ids", "options": option_ids() })));
             };
-            record(votes, id, &request_name(req)).await?;
+            record(votes, id, &request_key(req)).await?;
             Ok(json_reply(req, 200, &results(&counts(votes).await?)))
         }
         ("POST", "/mcp") => mcp(votes, req).await,
@@ -110,11 +110,15 @@ async fn counts(votes: &mut StoreClusterClient) -> std::io::Result<[u64; 4]> {
     Ok(counts)
 }
 
-/// What a request is recorded under. The caller chooses its idempotency key,
-/// so the key alone could name another request; add the user's id once the app
-/// has sign-in.
-fn request_name(req: &IngressRequest) -> String {
-    format!("{} {} {}", req.method, req.path, req.idempotency_key)
+/// What a request is recorded under. The client chooses its idempotency key,
+/// so the key alone could hand one caller's answer to another. Each part goes
+/// in with its length, so no two requests share a record. Callers that send no
+/// `authorization` count as one: once the app has sign-in, name the user here.
+fn request_key(req: &IngressRequest) -> String {
+    let caller = req.headers.iter().find(|(name, _)| name == "authorization").map_or("", |(_, value)| value.as_str());
+    let parts: [&str; 4] = [caller, &req.method, &req.path, &req.idempotency_key];
+    let named: String = parts.iter().map(|part| format!("{}:{part}", part.len())).collect();
+    ferrite_app::crypto::hex(&ferrite_app::crypto::sha256(named.as_bytes()))
 }
 
 /// Counts one vote for `id`, once per request: delivery is at least once, so
@@ -219,7 +223,7 @@ async fn mcp(votes: &mut StoreClusterClient, req: &IngressRequest) -> std::io::R
         }),
         "ping" => json!({}),
         "tools/list" => json!({ "tools": tools() }),
-        "tools/call" => match call_tool(votes, params, &request_name(req)).await? {
+        "tools/call" => match call_tool(votes, params, &request_key(req)).await? {
             Ok(value) => json!({ "content": [{ "type": "text", "text": value.to_string() }], "structuredContent": value }),
             Err(why) => json!({ "content": [{ "type": "text", "text": why }], "isError": true }),
         },
