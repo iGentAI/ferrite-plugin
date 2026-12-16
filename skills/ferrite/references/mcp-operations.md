@@ -64,7 +64,7 @@ In a completed reply, refusals return `isError: true`; every normal answer, incl
 
 ### Repair an existing application
 
-Preserve the existing account, application name, service names, and security controls. A service that the new manifest removes or renames is deleted with all its data within about a minute after the new version lands, and no rollback brings it back. To replace one, keep the old service declared, add the new one, copy the data and check it, and only then deploy without the old one. Tell the user before a deploy that drops a service. Fetch the current source with `rcs_checkout {app}`; if the client writes a large payload to disk, read only the needed files from that saved file once instead of reprinting or repackaging the full tree.
+Preserve the existing account, application name, service names, and security controls. A service that the new manifest removes, renames or gives another `primitive` is deleted with all its data within about a minute after the new version lands, and no rollback brings it back. To replace one, keep the old service declared, add the new one, copy the data and check it, and only then deploy without the old one. Tell the user before a deploy that drops a service. Fetch the current source with `rcs_checkout {app}`; if the client writes a large payload to disk, read only the needed files from that saved file once instead of reprinting or repackaging the full tree.
 
 1. Modify only the authored files required for the fix. Leave unchanged vendored package files untouched in the repository and adapt behavior at the application boundary where possible.
 2. Run applicable spec and source checks. Remember that `code_gate` checks source policy, not Rust compilation or runtime behavior.
