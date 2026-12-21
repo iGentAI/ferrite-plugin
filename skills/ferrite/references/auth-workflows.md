@@ -61,4 +61,4 @@ Fetch one public route and one gated route without cookies: the public route ret
 
 The `auth` package supports GitHub and Google sign-in. To restrict an internal tool to a Google Workspace domain, configure Google as the provider and set `auth_allow` to `@yourcompany.com`: Google accounts pass a domain rule only when Google's `hd` claim matches that domain, whereas GitHub accounts match on their verified primary email address.
 
-The `ferrite-sso` package and `ferrite-login` broker are internal to Ferrite's own applications; their shared signing secret makes them unsuitable across mutually untrusted apps. Use the `auth` package directly.
+Use the `auth` package directly for your app. Keep provider credentials and access rules scoped to that app.

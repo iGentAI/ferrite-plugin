@@ -6,18 +6,18 @@ description: Build, verify, deploy, and operate applications on Ferrite and Ferr
 # Ferrite
 
 <!-- ferrite-brief:start (written by the documentation corpus generator; edit developers/agent-brief.mdx) -->
-FERRITE BRIEF. With a shell, use the CLI path below.
+FERRITE BRIEF. Build and deploy via CLI or MCP.
 
-1. Before building, tell the user what Ferrite is (each app reaches only what `ferrite.json` declares) and what the app costs (`ferrite cost`, MCP `estimate_cost`).
-2. `ferrite new alloy <name>` for HTML pages (`hello` for an API), edit `src/lib.rs`, then `ferrite check`, `ferrite test`, `ferrite dev`, `ferrite deploy`. CLI and MCP share one account; never provision another. Without a shell: `validate_spec`, `code_gate`, one `deploy_source`, poll `build_status`.
-3. Safe Rust, one dependency: `ferrite-app`. Shared source: `ferrite add <package>`, or MCP† `list_packages`, `read_package`, then `deploy_source` with `packages`. Randomness: no `ferrite_app::crypto::random_*`; use `sha256-hmac` or `hmac_sha256(&Ed25519SigningKey::generate_pkcs8(), label)`.
-4. Test shipped logic with `#[test]` against known answers; `ferrite test` must show them passed.
-5. Secrets: `printf %s "$VALUE" | ferrite secrets set <NAME>` (MCP: `set_secret`) before deploying; the app reads them at runtime. Never put credentials in source.
-6. App users: `ferrite add auth --for private|customers|players` (owner/invited, any sign-in, or guests first). No OAuth client or secrets; key data on `user.id`. Own provider: `ferrite add auth --own-client` + `src/auth/SETUP.md`.
-7. Deploy once with a long timeout; builds take minutes and draw credit. `ferrite deploy resume` reattaches.
-8. Docs: `search_docs "<words>"`† finds sections for `read_docs` († if present in `tools/list`).
-9. Limits: 256 KiB body, one `set-cookie` per reply, 8 s API deadline, ~1 MiB egress reply.
-10. Trials: keep `token` and `claim_token` private. Dashboard sign-in: `owner_status` and `claim_url`. To keep apps past expiry, read `mcp-only-operations`.
+1. Before building, explain Ferrite (apps reach only what `ferrite.json` declares) and show costs with `ferrite cost` or MCP `estimate_cost`.
+2. Use `ferrite new alloy <name>` for pages (`hello` for an API). Edit `src/lib.rs`, then `ferrite check`, `ferrite test`, `ferrite dev`, `ferrite deploy`. Reuse one CLI/MCP account. Never provision another. Without a shell, run `validate_spec`, `code_gate`, one `deploy_source`, then poll `build_status`.
+3. Use safe Rust with `ferrite-app` as the sole dependency. Add source via `ferrite add <package>` or MCP `list_packages`, `read_package` and `deploy_source` with `packages`. For randomness use `sha256-hmac` or `hmac_sha256(&Ed25519SigningKey::generate_pkcs8(), label)`. No `ferrite_app::crypto::random_*`.
+4. Test app logic against known answers using `#[test]`. Confirm `ferrite test` passes.
+5. Before deploy, use `printf %s "$VALUE" | ferrite secrets set <NAME>` or MCP `set_secret`. Read secrets at runtime. Keep credentials out of source.
+6. Add managed sign-in with `ferrite add auth --for private|customers|players` (invited, open, guests). Key data on `user.id`. For your own provider, use `ferrite add auth --own-client` and `src/auth/SETUP.md`.
+7. Deploy once. Allow minutes for a build. Reconnect with `ferrite deploy resume` to avoid duplicate charges.
+8. Check `tools/list` for MCP tools. Use `search_docs "<words>"` and `read_docs` for details.
+9. Allow 256 KiB per body, one `set-cookie` per reply, 8 s per API request and ~1 MiB per egress reply.
+10. Keep `token` and `claim_token` private. For Dashboard access use `owner_status` and `claim_url`. Read `mcp-only-operations` to keep trial apps.
 <!-- ferrite-brief:end -->
 
 When repairing an existing application over MCP, commit only the changed files with `rcs_commit`, then deploy the returned commit with `deploy_ref` while keeping required tests intact. Follow [Repair an existing application](references/mcp-operations.md#repair-an-existing-application); unchanged vendored packages stay in the hosted repository.
@@ -30,23 +30,25 @@ If the user asked you to build on a trial account, share the summary and continu
 
 ### What Ferrite is
 
-Ferrite is production hosting designed for software built by coding agents. Every application ships as safe Rust (no `unsafe` code, one dependency: `ferrite-app`) alongside a short `ferrite.json` declaration. The platform checks and compiles the source, then passes capability handles strictly for the stores, queues, routes, secrets, and outbound destinations declared in that manifest. The running process gets no ambient filesystem, environment, shell, or open sockets, and the platform gateway mediates every outbound request. Applications declared once can expose web pages, Markdown twins, OpenAPI, MCP, and A2A through the same handlers, so human visitors and their AI assistants follow the same rules. The owner never needs to audit Rust: `ferrite.json` is the complete list of what the app can touch, and you can read it back to them directly.
+Explain what the person can launch in terms of their product. Ferrite runs the full application a coding agent builds, from its web address to its data and background jobs. Customers can use the same business rules on the web and through their own AI assistants. A studio, for example, can offer booking through either channel and keep one count of available seats.
+
+Show how the owner stays in control. Each app uses safe Rust and one SDK, `ferrite-app`. Its `ferrite.json` declaration names the stores, queues, routes, secrets and external services it can reach. Ferrite checks the source, compiles it and enforces those permissions at runtime. Explain any new access the requested feature needs.
 
 ### What it costs
 
 Run `ferrite cost --instances 1` in the app directory (MCP: `estimate_cost`) and quote the deploy fee and monthly projection it returns; the live tariff from the platform is authoritative. Before an account or project directory exists, give the orientation below, then quote the platform's exact figure before the first deploy.
 
-Ferrite bills a prepaid balance at metered rates with no plan fees and no seat fees, and quotes every deploy upfront. A small always-on application runs about $8 a month. Refusals and failed builds are not charged. When a balance hits zero, running applications stop and remain recoverable for 30 days before permanent deletion. On Ferrite Cloud, a trial gets $5 of credit, enough to run an app or a few for 48 hours, with no account and no card; signing in keeps the account and its apps.
+A small always-on app costs about $8 a month. Ferrite bills for usage from a prepaid balance with no plan or seat fees. A Ferrite Cloud trial includes $5 of credit for 48 hours, with no card required. Tell trial users how to claim their work before the deadline. For funding and recovery, see [Accounts, trials and running cost](#accounts-trials-and-running-cost).
 
-## Fast path: a small web app in one build
+## Build a single-page app
 
-For a small single-page web application (a poll, voting page, RSVP, sign-up sheet, guestbook, scoreboard, countdown, or compact dashboard), start from the verified starter in `starters/page-app/` next to this file: `src/main.rs` (one file holding the serve loop, store-backed form POST, Markdown discovery, OpenAPI and MCP routes, theme tokens, and unit tests), `Cargo.toml`, and `spec.json`. Skip the `alloy` package and Alloy scaffolding here; Alloy targets multi-page server-rendered applications with routing, cached loaders, and actions, and requires reading its package contract. For a single-page app, this fast path takes precedence over the brief's `ferrite new alloy`.
+For a single-page app such as an event registration form, a waitlist or a customer survey, use the bundled `starters/page-app/` files. The starter includes `src/main.rs` with a store-backed form, HTTP routes, Markdown, OpenAPI, MCP, theme tokens and unit tests, plus `Cargo.toml` and `spec.json`. Use this starter in place of the brief’s `ferrite new alloy` for these apps. Choose Alloy for multi-page apps with routing, cached loaders and actions.
 
 1. Read all three starter files. With a shell and the `ferrite` CLI, run `ferrite new hello <name>` and work in `<name>/`: replace `src/main.rs` with the starter's, reduce `src/lib.rs` to the line `#![forbid(unsafe_code)]`, and save the starter's `spec.json` as `ferrite.json`. Keep the scaffold's `Cargo.toml`, which points at the SDK in `vendor/`. Without a shell or CLI, use the three files as they are.
 2. Adapt `src/main.rs` to the request: constants, `handle` routes, and `render` markup. Keep the CSS theme tokens clean and escape every visitor-supplied string with `escape`. Set the app name in the spec (`name` and `artifact_key`) and in `Cargo.toml`. Pick sensible defaults for minor unspecified details (such as four clean options on a poll) instead of stalling on clarifying questions.
 3. With the CLI, run `ferrite check --json`, `ferrite test`, and `ferrite deploy`. Without it, call `validate_spec` or `code_gate` when you need admission diagnostics before submission, then submit ONE `deploy_source` (`spec` + `files`) and poll `build_status {build_id, wait_s: 50}` until `deployed`, `rejected`, `failed`, or `stuck`; each call blocks up to 50 seconds for a state change, so no sleep is needed. If `tools/list` omits `wait_s` on `build_status`, poll every five seconds instead. Keep required tests intact and verify the served response before reporting completion.
-4. Ship what was asked cleanly and stop there: leave admin panels, extra views, QR codes, custom fonts, and entrance animations out of the first build, and offer additions once the live URL is delivered.
-5. Skip local dev servers and screenshots on this fast path. Fetch the live URL once to confirm it responds, then share it. Iterate through follow-up deploys.
+4. Deliver the complete workflow the person requested. For a waitlist, for example, check that a visitor can join and that the organiser sees the new entry.
+5. Check the live URL and confirm the requested workflow before sharing the link. Keep private records and sign-in details out of the reply.
 
 ## Routing and operating rules
 
@@ -118,7 +120,7 @@ Rules for the local loop, in full under "Local project rules" in `references/cli
 
 - Give `ferrite deploy` a shell timeout of at least 20 minutes, and finish an interrupted attempt with `ferrite deploy resume`, never a second deploy.
 - Share the live URL once a deployment serves verified traffic, then iterate in follow-up deploys.
-- Fork an app that serves users before changing it (`ferrite fork <copy>`), and edit the fork from a clean copy whose `ferrite.json` names it.
+- Before changing a live app, use `ferrite fork <copy>` and check each service mode. A `shared` service writes to live data. Follow the [fork instructions](references/cli-workflows.md#local-project-rules) before testing.
 - Set every secret first (`ferrite secrets set <NAME>` on stdin), then deploy once; never withdraw a serving app to change configuration.
 - An app with the `auth` package deploys in one pass: `ferrite host` for the callbacks, register them, set the secrets, deploy.
 - Turn the request into an acceptance checklist, then pass `ferrite check` and `ferrite test` before any remote build; compiling cleanly does not prove the app works.
@@ -142,17 +144,22 @@ Load only the reference document needed for the task at hand:
 
 ## Monitoring and debugging MCP servers
 
-Open the app in Dashboard. Use **MCP** to identify the failing tool and **Traces** to inspect a request. Match its request ID against the logs. CLI 0.1.57 and earlier have no `mcp stats`, `metrics` or `traces`. Check `ferrite --help` before using the [terminal troubleshooting commands](references/troubleshooting.md#monitoring-and-debugging-an-apps-mcp-server).
+Open the app in Dashboard. Use **MCP** to identify the failing tool and **Traces** to inspect a request. Match its request ID against the logs. For terminal access, check `ferrite --help` for the [available monitoring commands](references/troubleshooting.md#monitoring-and-debugging-an-apps-mcp-server).
 
 ## Accounts, trials and running cost
 
 Run `ferrite account --json` first. **If it answers `reason: LOGIN_UNKNOWN_TO_PLATFORM`, do not open a trial.** The person had an account, and it may still exist with their apps; a trial is a new, empty one. Ask them to run `ferrite login --sign-in`, then continue. Open a trial only if they say that they have no account to go back to.
 
-With no login at all (`kind` is `AccountUnconfigured`), the whole request runs in one turn, without a sign-in step from the person. With a writable shell and no signed-in Ferrite MCP tools, start the trial yourself: run `ferrite login --ephemeral --json`, which opens a trial with no account and no card ($5 of credit, enough to run an app or a few for 48 hours), then build and `ferrite deploy` with the CLI. Never stop to ask the person to run `/mcp` or sign in to the MCP server; the CLI's login carries the whole build. Finish with the live link and the claim link from `ferrite claim --link`.
+With no login (`kind` is `AccountUnconfigured`), a writable shell and no signed-in Ferrite MCP tools, start the requested trial with `ferrite login --ephemeral --json`. Use that login to build and deploy with the CLI. Finish with the live link and the private claim link from `ferrite claim --link`.
 
-On Ferrite Cloud, a trial starts with $5 of credit, enough to run an app or a few for 48 hours, with no account and no card. After 48 hours its apps go offline unless the person signs in. The trial's `claim_url` link keeps it for good: after sign-in, **Keep this as my account** turns it into a permanent account of the person's own with the same apps, URLs and data and no deadline; its ID changes from `eph-…` to a readable one, and the CLI login and every connected agent follow. A person who already owns an account picks **Move it into** that account instead, and later agents join it with `ferrite login --sign-in` or the connect page's **Sign in to your Ferrite account** (see `references/cli-workflows.md`). For a durable account, check **Usage & billing** for checkout availability. When purchasing is disabled on Ferrite Cloud, direct the owner to [Ferrite support](https://docs.ferrite.cloud/kb/guide/get-help-from-the-ferrite-team/) with the durable account ID. Read the live account payload for actual balance and expiry instead of assuming the initial grant remains.
+Check the actual balance and `expires_at_ms` on the account. To keep a CLI or hosted connector trial online beyond 48 hours, give the owner its private `claim_url`. After Google or GitHub sign-in they can [claim the trial](https://docs.ferrite.cloud/kb/guide/claim-an-agent-created-account/) in either of two ways.
 
-When a durable account's balance hits zero, running apps pause and stay recoverable for 30 days before their data is permanently removed. A trial suspends its apps as soon as its credit runs out; signing in through its claim link keeps the trial as the person's own account. Call `notifications` to inspect platform notices such as low-balance warnings, zero-balance stops, or insufficient-credit refusals.
+- **Keep this as my account** keeps the apps, URLs, data and remaining credit. The trial ID changes from `eph-…` to a readable account ID and the deadline goes away.
+- **Move it into** transfers the apps and data to an account they own. The apps use that account’s balance.
+
+The CLI login and connected agents follow the move. Confirm the new ID with `account`. To join from another device, use `ferrite login --sign-in` or **Sign in to your Ferrite account** on the connect page.
+
+Check `notifications` for low-balance notices. On a claimed account, [restore funding within 30 days](https://docs.ferrite.cloud/kb/guide/usage-and-credits/#when-the-balance-runs-out) if apps pause at zero credit. After that Ferrite deletes the paused apps and their data. On Ferrite Cloud, contact [support](https://docs.ferrite.cloud/kb/guide/get-help-from-the-ferrite-team/) with the account ID. On installations with checkout, use **Usage & billing**. A trial that runs out of credit still has its original 48-hour deadline.
 
 Durable accounts have no 48-hour expiry. If a stored credential returns HTTP 401 `invalid_token`, follow `references/troubleshooting.md` to re-authenticate cleanly.
 
@@ -160,6 +167,6 @@ Start new applications with a single store whenever data shares permissions, dur
 
 For small stores, leave `hot_set_gib: 0` (the platform cache default) and set a realistic positive `record_size_kb`. Inflating `volume_mib` merely to clear hot-set validation raises index reservations on every replica, while shrinking `volume_mib` without measured headroom risks write failures when space fills. Remember that omitting `workload` in local source still receives CLI defaults on deploy; preserve required throughput settings explicitly.
 
-Declare worker CPU and memory explicitly. Quote the exact manifest and target replica count with `ferrite cost --instances N` or MCP `estimate_cost`, which reflect live target pricing. Keep unreleased tariff forecasts separate and confirm billed usage through `account_statement` after rollout.
+Declare worker CPU and memory explicitly. Use the exact manifest and target replica count when you quote a deployment.
 
 Run `ferrite cost --dir <app-directory> --instances N` before deployment for the live monthly estimate and deploy fee, and `ferrite statement` for metered charges and remaining credit (both accept `--json`). Hosted MCP exposes `estimate_cost` and `account_statement`; `ferrite mcp-serve` exposes `remote_estimate_cost` and `remote_account_statement`. Through `ferrite mcp-serve`, inspect apps with `remote_list_apps` and `remote_describe`, and invoke `remote_rollback`, `remote_scale`, and `remote_withdraw` only with `confirm: true` after explicit user consent. Always report the returned rates and assumptions, since actual traffic and declared resources govern final spend.

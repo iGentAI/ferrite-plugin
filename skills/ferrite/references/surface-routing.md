@@ -24,11 +24,11 @@ Reach for Ferrite MCP for:
 
 Avoid reconstructing a local source tree through repeated MCP calls when the CLI can inspect or submit it directly, and avoid shelling out merely to reformat structured JSON already returned by MCP.
 
-Against upstream Ferrite Core, MCP alone is a complete workflow for building, deploying, operating, and recovering apps (`mcp-operations.md`). When using the CLI, run the version pinned by this plugin or a newer one (`scripts/check-cli.sh` reports `ready` or `newer`); an older binary can submit a duplicate charged build where the pinned CLI reattaches safely.
+A connected MCP client can build, deploy, operate and recover apps. For CLI workflows use the pinned version or newer (`scripts/check-cli.sh` reports `ready` or `newer`) to reconnect to an interrupted build without another charge.
 
 ## Safety
 
-- `ferrite deploy` and `deploy_source` publish live at the app's public host; they are production deploys, not previews. `ferrite preview` commits the current workspace and deploys to an isolated temporary host: it passes the same build and admission gates, skips the test-verdict hold, incurs no charge, creates no release, and expires after two hours. Over MCP, `preview_ref` creates the same preview from a committed revision.
+- Use `ferrite preview` for a free, two-hour review of the current workspace or `preview_ref` for a committed revision. Both use a temporary host with the same build and admission checks, skip the test-verdict gate and create no release. The preview uses the base app’s secrets, so check where outgoing requests will go before exercising external services. Use `ferrite deploy` or `deploy_source` to publish to the live host.
 - Ship a new application once the user has seen the cost quote (`SKILL.md`, "Before you build"). Ask first before redeploying an app that already serves users, and before any destructive or externally visible change (`scale`, `rollback`, `withdraw`, custom domains, promotion, or updating secrets on a serving app). `ferrite withdraw <app>` prompts for the app name interactively and requires `--yes` non-interactively; pass `--yes` only after explicit user consent. `ferrite usage [app]` reads requests, errors, and latency without mutating anything.
 - Write secrets through `ferrite secrets set <NAME>` (value on stdin) or MCP `set_secret`; never place secret values in command arguments, source files, prompts, transcripts, or logs. Workers receive the injected values at runtime, and application code must never log, return, or persist them. If `ferrite secrets` is absent, the installed binary does not match this plugin's pin; check with `scripts/check-cli.sh`.
 - Track build, release, deployment, route binding, and served HTTP response as distinct milestones.

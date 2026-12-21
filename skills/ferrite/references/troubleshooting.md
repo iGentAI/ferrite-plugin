@@ -8,9 +8,13 @@ Run `scripts/check-cli.sh`. `ready` and `newer` mean the installed CLI works wit
 
 Check `ferrite account` first and keep the active account it reports. Only when no account is configured, sign in using one of the forms in `cli-workflows.md` ("Authenticate and deploy"). Missing MCP credentials are a client authentication problem, never a reason to edit `mcp.json` or embed a token. Never paste tokens into plugin files.
 
-## The account, its apps or its data are gone
+## Find the account that owns your apps
 
-HTTP 401 `invalid_token` (`Unauthenticated` when sent via the `token` argument), paired with an empty `list_apps` after signing in again, has two normal causes: either a trial account passed its 48-hour window (`expires_at_ms` saved with the credential confirms this), or the stored credential was revoked, rotated, or issued for an account no longer present on that environment. The pinned CLI and `ferrite mcp-serve` detect this directly: they report that the login is unknown to the platform and return `LOGIN_UNKNOWN_TO_PLATFORM` in `ferrite account --json` (or the tool error) with recovery commands in `next`. Tell the user which cause applies and make clear it is not a bug in their application. With their approval, sign in again (`ferrite login --sign-in` for an account they own, `ferrite login` per `cli-workflows.md`, or re-authorize the MCP connection and choose **Sign in to your Ferrite account**) and redeploy from local source; deploying a new revision of your own app never wipes its data. See `SKILL.md`, "Accounts, trials and running cost", for trial bounds, and share [Sign-in stopped working after a platform release](https://docs.ferrite.cloud/kb/guide/sign-in-stopped-working-after-a-platform-release/) when the environment was rebuilt.
+An HTTP 401 `invalid_token` or an empty `list_apps` response is a reason to check the endpoint and account ID first. Keep working sessions open and compare the Dashboard’s account selector with the intended account. A token may have expired or been revoked. For a trial, also check `expires_at_ms`.
+
+The pinned CLI and `ferrite mcp-serve` detect this directly: they report an unrecognised login as `LOGIN_UNKNOWN_TO_PLATFORM` and give recovery commands in `next`. Run `ferrite account --json` to check. With the owner’s approval, reconnect using `ferrite login --sign-in` or **Sign in to your Ferrite account** in the connector. Confirm the account ID, then call `list_apps` and open the app’s URL.
+
+If an app is still missing, [check the account and sign-in method](https://docs.ferrite.cloud/kb/guide/empty-workspace/) and [contact support](https://docs.ferrite.cloud/kb/guide/get-help-from-the-ferrite-team/) with the account ID and app URL before replacing a login, opening a trial or deploying again. For a changed endpoint, [reconnect after a migration](https://docs.ferrite.cloud/kb/guide/sign-in-stopped-working-after-a-platform-release/).
 
 ## Development server
 
@@ -20,13 +24,15 @@ Always use the exact local URL printed by `ferrite dev`. Passing an occupied por
 
 Record both the attempt ID printed by `ferrite deploy` and any returned build ID whenever a deploy fails or disconnects. Recover an interrupted deploy with `ferrite deploy resume --attempt <attempt-id>` (omitting `--attempt` selects the project's latest unfinished attempt) instead of submitting again: every fresh submission charges a build, whereas `resume` only reconciles. Treat a build verdict without a bound URL and live HTTP response as incomplete. Follow progress with `status`, `logs` (CLI or MCP), and `build_status` using the saved identifiers.
 
-## The app stopped serving
+## Resume a paused application
 
-Inspect `status {app}` and `account`. A stopped application comes from one of two causes, each with a different fix.
+Check `account`, `status {app}` and `notifications` to choose the recovery step.
 
-If `status` reports `park_phase` and `park_retry_after_ms`, the platform parked the app because workers kept crashing or failed startup preparation. Fix the underlying bug, then invoke `resume {app}` (upstream: `retry_park`) to retry immediately without waiting for backoff. A `ParkRetryBlocked` reply indicates admission still rejects the app: add credit or lower compute resources, then call `resume` again.
+**Startup failures.** If `status` reports `park_phase` and `park_retry_after_ms`, check `logs` for startup errors, correct the cause and use `resume {app}` (or `retry_park` when listed) to restart. For `ParkRetryBlocked`, resolve the reported credit or capacity issue before retrying.
 
-If `account` shows a zero balance, the account paused for lack of credit instead of parking. Applications stay stopped while preserving their data for 30 days before permanent deletion. For a durable account, check **Usage & billing**. If checkout is enabled, the owner can add credit there. If purchasing is disabled on Ferrite Cloud, direct the owner to [Ferrite support](https://docs.ferrite.cloud/kb/guide/get-help-from-the-ferrite-team/) with the durable account ID. Once credit is added, the platform restarts each app at its recorded instance count automatically, so `resume` is unnecessary and returns `Error` for unparked apps. Trial accounts cannot be topped up and suspend when their credit runs out. Check `notifications` for low-balance warnings and stop notices, and see `SKILL.md`, "Accounts, trials and running cost", for balance rules and trial limits.
+**Zero credit.** On Ferrite Cloud, [contact support](https://docs.ferrite.cloud/kb/guide/get-help-from-the-ferrite-team/) with the claimed account ID and pause deadline from **Usage & billing**. On installations with card checkout, use that page to add credit. Restore funding within 30 days to keep the paused apps and their data. After 30 days Ferrite deletes them. To restart automatically, fund at least one day at the resumed rate, with a $1 minimum. Check the app URL once it restarts. Use `resume` only for startup failures.
+
+**Trial credit.** [Claim the trial](https://docs.ferrite.cloud/kb/guide/claim-an-agent-created-account/) before its 48-hour deadline. Add credit to the claimed account or move the apps to an existing funded account.
 
 ## MCP revision
 
@@ -35,28 +41,31 @@ HTTP 400 with `-32022` ("Unsupported protocol version") means a request sent a r
 
 `-32601 method not found: server/discover` is expected against an older Ferrite Core installation, and `initialize` serves instead. `-32602 unknown tool or invalid arguments` on `create_source`, `mint_token`, or `auth_capability` confirms you are talking to upstream Ferrite Core, where those fork-era tools do not exist; follow `mcp-operations.md`.
 
-## A tool "succeeded" and nothing happened (upstream)
+## Check the result of an MCP call
 
 Refusals return `isError: true` with the payload's top-level field naming the cause: `Error`, `Unauthenticated`, `NotOwner`, `Rejected`, `QuotaExceeded`, or `InsufficientCredit`. Negative verdicts leave `isError: false`: `passed`, `admitted`, `spec_valid`, and `verified` can be `false` inside a normal reply, and `build_status` reports failures in `state`. Always inspect the returned payload.
 
-## The deploy reply never arrived (upstream)
+## Recover a deployment after a disconnect
 
-Do not submit a second deploy. Call `rcs_log {app}`: any started build appears as the newest commit, `deploy <build_id>: n file(s)`. Track that `build_id` through `build_status` following the reconciliation rules in `mcp-operations.md`.
+Use the [deployment history](mcp-operations.md#when-the-deploy_source-reply-is-lost) to find the original build ID in `rcs_log {app}` or `account_statement`. Follow it through `build_status` before considering another submission.
 
-## A build ended `failed` after minutes (upstream)
+## Resolve a failed build
 
-A `failed` build is undone and its deploy fee is refunded. `"FULL on the rate axis"` means a service omitted `workload`; declare one on every service (`ferrite deploy` adds defaults automatically, while raw MCP calls need `"workload": {"read_qps": 5, "write_qps": 5, "record_size_kb": 4, "keying": "PerKey", "hot_set_gib": 0}`). `"conductor peer is a standby"` is a transient fleet placement flap: wait briefly and submit a fresh deploy. Neither error indicates a defect in your Rust code.
+Check the build’s terminal `state` and `reasons`. A `failed` build is rolled back and its deploy fee refunded.
+
+- For `FULL on the rate axis`, check that each service declares a `workload` sized for its actual traffic. `ferrite deploy` supplies defaults. For raw MCP calls, see the [workload fields](mcp-core-rules.md).
+- For `conductor peer is a standby`, confirm the build has failed before starting another. If the problem persists, send support the build ID.
 
 ## Monitoring and debugging an app's MCP server
 
 Every Ferrite app serving `/mcp` gets automatic MCP observability (100% sampled by default across every plan; structural metadata only—tool arguments, tool results, raw error messages, user IDs, and raw user agents are never logged). Applications built with `agent-ready` can return typed `ToolOutcome` error classes (`ToolOutcome::api_error`, `tool_error`, `request_error`, `execution_failure`, or `.with_failure(McpFailureOutcome::..., "<error_type>")`) and record child spans via `McpSpanRecorder`.
 
-Open the app in Dashboard and use **MCP** and **Traces**. Match the request ID with `ferrite logs <app>`. CLI 0.1.57 and earlier have none of the commands below, so use them only when the installed CLI lists them in its help. Use the MCP equivalents only when the connected server's `tools/list` shows them.
+Open the app in Dashboard and use **MCP** and **Traces**. Match the request ID with `ferrite logs <app>`. Check `ferrite --help` and your server’s `tools/list` before using the optional commands below.
 
 - **With a CLI that supports these commands** (pass `--local` to query a running `ferrite dev` server, or `--json` for machine-readable output):
   - `ferrite mcp stats [app] --since 12h` — compact terminal overview of tool calls, failure rate, P50/P75/P95 latency, top tools, and top clients.
   - `ferrite metrics` and `ferrite metrics schema` — query `ferrite.rpc.duration_ms` (and `ferrite.rpc.mcp_event_delivery.duration_ms`) with `--aggregation`, `-q` KQL, `--group-by`, and `--data` multi-metric formula expressions across 35 UTC days of rollups (renders Unicode sparklines).
-  - `ferrite traces search` — filter retained spans (3 days trial/free, 14 days paid) with structured flags or KQL (`-q`/`--query`), paginated with `--limit` and `--next`.
+  - `ferrite traces search` — filter retained spans (14 days on every Ferrite Cloud account) with structured flags or KQL (`-q`/`--query`), paginated with `--limit` and `--next`.
   - `ferrite traces inspect <trace-id>` — print a terminal waterfall with collapsed sibling spans, SEP-414 linked `traceparent`, and sanitized attributes (or `--open --view waterfall|timeline|tree`).
   - `ferrite traces create <path>` / `ferrite traces config <ls|set|remove>` — capture a forced session trace via `X-Ferrite-Trace-Session`, or manage per-app sampling rules.
 - **Over an MCP server that lists these tools**:

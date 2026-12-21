@@ -1,14 +1,8 @@
-# Ferrite plugin for coding agents
+# Use Ferrite with a local coding agent
 
-Ferrite is production hosting designed for software built by coding agents. Every application ships as safe Rust against a single SDK (`ferrite-app`) alongside a short `ferrite.json` declaration. The platform checks and compiles the source, then grants capability handles strictly for the stores, queues, routes, secrets, and outbound destinations that manifest names. The running process has no ambient filesystem, environment, shell, or open sockets. Operations declared once serve web pages, Markdown twins, OpenAPI, MCP, and A2A through the same handlers, so human users and their AI assistants share one set of business rules.
+Build and test an app on your machine, then ask your agent to deploy it to Ferrite. The CLI and the local MCP bridge share your Ferrite login. You can switch between your editor and terminal and keep working on the same app.
 
-This plugin teaches coding agents to build, verify, deploy, and operate applications on Ferrite. It bundles the Ferrite agent skill, a local stdio bridge to Ferrite's hosted MCP server, and a checksum-verified installer for the `ferrite` CLI. Before the first remote deployment, the agent explains how Ferrite works and quotes the monthly cost from the live tariff.
-
-## What it costs
-
-Ferrite bills a prepaid balance at metered rates with no plan fees and no seat fees, and quotes the deploy fee and monthly projection before you ship. A small always-on application costs about $8 a month.
-
-A trial gets $5 of credit, enough to run an app or a few for 48 hours, with no account and no card. After 48 hours its apps go offline unless the person signs in, which keeps the account and its apps. When a prepaid balance reaches zero, running applications stop and remain recoverable for 30 days before permanent deletion.
+For example, add pickup windows to your online store. Your agent can test the checkout flow locally, quote the cost of the updated app and deploy it to the same address your customers already use.
 
 ## Install
 
@@ -18,7 +12,17 @@ Run the checksum-verified installer on macOS with Apple silicon, or on Linux wit
 curl -fsSL https://downloads.ferrite.cloud/install.sh | sh
 ```
 
-When Node.js 18 or newer and `tar` are present, the installer also registers this plugin's MCP bridge in each Codex, Claude Code, OpenCode, and Pi client it finds, and opens a trial account via `ferrite login --ephemeral` if no working login is stored. The CLI and MCP bridge share one stored credential on disk, so bearer tokens stay out of agent configuration files. [Agent setup](https://docs.ferrite.cloud/developers/plugin/) covers each client, sign-in, and troubleshooting, and account management lives at [dashboard.ferrite.cloud](https://dashboard.ferrite.cloud).
+With Node.js 18 or newer and `tar` installed, the installer registers the local MCP bridge in each Codex, Claude Code, OpenCode and Pi client it finds. The CLI and bridge share a credential on disk, keeping bearer tokens out of client configuration files. [Set up your agent](https://docs.ferrite.cloud/developers/plugin/).
+
+## Choose your account
+
+Run `ferrite account` to confirm the active login. Use `ferrite login --sign-in` to connect to an existing account. If you start with no login, setup can open a trial with `ferrite login --ephemeral`. You get $5 of credit for 48 hours, with no card required.
+
+[Claim the trial](https://docs.ferrite.cloud/kb/guide/claim-an-agent-created-account/) before it expires to keep your apps online. Keep the trial as your own account to retain the remaining credit, or move your apps to an account you already own.
+
+## Estimate a deployment
+
+Run `ferrite cost` in the project directory to see the deployment fee and monthly estimate. A small always-on app costs about $8 a month. You pay for usage from a prepaid balance, with no plan or seat fees. [Track usage and add credit](https://docs.ferrite.cloud/kb/guide/usage-and-credits/).
 
 ## Licence
 
@@ -28,6 +32,6 @@ Each `ferrite-cli-<version>-<target>.tar.gz` archive contains the `ferrite` exec
 
 ## Requirements and updates
 
-The bridge needs Node.js 18 or newer. It reads the login that `ferrite login` stores in `~/.config/ferrite/credentials.toml` and sends it only to the endpoint it was issued for. Run the installer again to update the CLI and the bridge together; it keeps a login that still works.
+The bridge needs Node.js 18 or newer. It reads the login that `ferrite login` stores in `~/.config/ferrite/credentials.toml` and sends it only to the endpoint it was issued for. Run the installer again to update the CLI and bridge together. It keeps your working login.
 
-To start without the trial the installer opens, sign in to an account you already have with `ferrite login --sign-in`. `ferrite deploy resume` picks up an interrupted deployment without submitting it again.
+If a deployment is interrupted, run `ferrite deploy resume` to follow the original build.

@@ -35,7 +35,7 @@ Most clients act on `resultType` before you see the reply: `task` means the work
 
 In a completed reply, refusals return `isError: true`; every normal answer, including negative verdicts, returns `isError: false`. Evaluate replies in this order:
 
-1. HTTP 401. Body `{"error":"unauthorized"}` means no bearer was sent. Body `{"error":"invalid_token", ...}` means the `Authorization` bearer does not match an active account (it expired, was revoked, rotated away, or belongs to an account absent from this environment): obtain a fresh credential without retrying (`troubleshooting.md`, "The account, its apps or its data are gone").
+1. HTTP 401. `{"error":"unauthorized"}` means no bearer was sent. For `{"error":"invalid_token", ...}`, [check the account and endpoint](troubleshooting.md#find-the-account-that-owns-your-apps) before signing in again.
 2. JSON-RPC `error`: `-32602 unknown tool or invalid arguments` signals a missing tool or bad parameters; `-32601` signals an unsupported method.
 3. Tool refusal (`isError: true`), named by the payload's top-level field in `structuredContent` (mirrored as JSON text in `content[0].text`): `Error` (diagnostic message), `Unauthenticated` (an unrecognized `token` argument sent with no `Authorization` header), `NotOwner {app}` (nonexistent app or owned by another account), `Rejected {reasons}`, `QuotaExceeded {resource, requested, cap}`, or `InsufficientCredit`.
 4. Lowercase `{"error": "missing 'app'"}`: malformed tool invocation.
@@ -49,7 +49,7 @@ In a completed reply, refusals return `isError: true`; every normal answer, incl
 - Skills: `skills/list` offers six, under `skill://ferrite/`: `build-web-app`, `build-full-stack-app`, `repair-and-iterate`, `fork-and-clone`, `operate-and-debug` and `ferrite-cli`. Load the one that matches the job instead of reading several documents; each carries its starter files and references.
 - Tasks: `deploy_source`, `deploy_ref`, `test_ref`, `preview_ref`, `deploy_release`, `promote`, `rollback_release` and `fork` return a task when the client supports it. The client polls it every ten seconds, shows the build phase, and hands you the finished result, so do not also poll `build_status` or submit again. Cancelling the task cancels a deploy; a test run or a preview finishes on its own. Without task support the same call returns `BuildStarted` and you poll `build_status`.
 - Confirmations: a client that can show a form asks the person before `withdraw`, `delete_repository`, `delete_secret`, `remove_member`, `revoke_other_tokens`, `remove_dead_letters`, `rollback`, `rollback_release` and scaling to zero, and shows the quote before `deploy_source`. The answer is the person's, so do not ask the same question again in chat, and never fill it in for them.
-- Links: call `set_secret {app, name}` without `value` and the client opens the app's Dashboard settings, where the person types the value. It never enters the conversation. When credit runs out, the client offers the account's top-up page. Where links are not supported, give the person the Dashboard address or the `ferrite secrets set <NAME>` command.
+- Links: call `set_secret {app, name}` without `value` to let the person enter the value in the Dashboard. For funding, use [the account’s billing options](https://docs.ferrite.cloud/kb/guide/usage-and-credits/#add-credit). If the client cannot open a link, give the owner the returned Dashboard URL privately.
 - Files: `rcs_commit_file {app, path, file, message}` commits one text or binary file. Send up to 1 MiB inline: `file` takes `id`, `name`, `mimeType`, the byte `size` and base64 `data`. `rcs_checkout`, `logs` and `account_statement` attach a download to their result for clients that fetch files, which keeps a large reply out of the conversation.
 
 ### Create and deploy an application
@@ -64,7 +64,9 @@ In a completed reply, refusals return `isError: true`; every normal answer, incl
 
 ### Repair an existing application
 
-Preserve the existing account, application name, service names, and security controls. A service that the new manifest removes, renames or gives another `primitive` is deleted with all its data within about a minute after the new version lands, and no rollback brings it back. To replace one, keep the old service declared, add the new one, copy the data and check it, and only then deploy without the old one. Tell the user before a deploy that drops a service. Fetch the current source with `rcs_checkout {app}`; if the client writes a large payload to disk, read only the needed files from that saved file once instead of reprinting or repackaging the full tree.
+Keep the same account, application name, service names and security controls. Fetch the current source with `rcs_checkout {app}`. If your client saves a large response to disk, read only the files you need from that copy.
+
+**Changing storage?** Keep the original service declared, add the replacement, copy and verify the records, and retain both through the rollback window. [Migrate before removing, renaming or changing a service’s `primitive`](https://docs.ferrite.cloud/developers/data/#remove-or-rename-a-service). Each of those changes deletes the old service and its data within about a minute of a successful rollout. Get the owner’s approval before that step. A code rollback cannot restore a removed service.
 
 1. Modify only the authored files required for the fix. Leave unchanged vendored package files untouched in the repository and adapt behavior at the application boundary where possible.
 2. Run applicable spec and source checks. Remember that `code_gate` checks source policy, not Rust compilation or runtime behavior.
@@ -72,7 +74,7 @@ Preserve the existing account, application name, service names, and security con
 4. Save `RcsCommitted.commit`. Run required tests against that exact commit using `test_ref {app, reference: commit}` and wait for `tested`. A commit that contains no tests also reads `tested`, so check that the summary counts the tests you expect. Neither `code_gate` nor an alternate deploy path substitutes for a required test verdict.
 5. Call `deploy_ref {app, reference: commit}` once. It reads the committed manifest (`spec_path` defaults to `ferrite.json`) and builds the complete tree. Save `BuildStarted.build_id`, poll `build_status`, then verify both the fix and intact existing data at the live host.
 
-This flow trims source upload size without relaxing build, test, authentication, rate, storage, or lifecycle rules. If any reply drops, reconcile its outcome before retrying instead of triggering a duplicate build. Never withdraw a serving app to patch its code.
+Check that existing users can still sign in and complete the affected task. Keep the app online during a repair. If the response is interrupted, find the original build before trying again.
 
 ### When the `deploy_source` reply is lost
 
@@ -88,22 +90,22 @@ On current Ferrite Core installations, `preview_ref`, `deploy_release`, `promote
 ### Operating
 
 - `scale {app, instances: 0}` halts traffic while retaining the app (requests answer 504 at the gateway deadline). Scaling back up restarts workers with the context of the last deploy.
-- `rollback {app}` restores the previous artifact but not a service that the newer version removed or renamed, whose data is deleted. It returns `Error: ... has no previous artifact` when none exists.
+- `rollback {app}` switches to the previous build and keeps current records in retained services. Check that both versions can read those records. To correct specific data, use a [point-in-time fork](https://docs.ferrite.cloud/developers/reliability/#copies-of-your-data) and compare the affected records. `Error: ... has no previous artifact` means there is no previous build to restore.
 - `withdraw {app}` unpublishes routes and removes the app from `list_apps` while keeping the name reserved to your account.
 - `deploy_history`, `releases`, and `environments` track the release pipeline (`cut_release`, `deploy_release`) only; apps shipped via `deploy_source` leave them empty and record history in `rcs_log` and `account_statement`.
 - Domains: under `ferrite.run`, bare vanity names (such as `shop.ferrite.run`) are reserved; durable accounts claim account-suffixed `<slug>-<account_tag>.ferrite.run` names (subject to reserved-term, brand, punycode, and quota checks) with `claim_domain {domain}`, pass the saved `verify_token` unchanged to `verify_domain {domain, presented_token}` within 24 hours without a DNS TXT record, and call `bind_domain {domain, app}`. For an external custom domain you own, call `claim_domain {domain}` and save `verify_token` (returned once; duplicate claims are refused), publish these DNS records (with `<base>` equal to `ferrite.cloud` on Ferrite Cloud) or hand them to the user: `<domain>` CNAME `<base>` (use ALIAS, ANAME, or a flattened CNAME at the apex), `_acme-challenge.<domain>` CNAME `_acme-challenge.<domain>.acme.<base>`, and `_ferrite-verify.<domain>` TXT `ferrite-verify=<verify_token>`, then run `verify_domain {domain, presented_token}` with the raw token until `verified: true` and call `bind_domain {domain, app}`. TLS certificates issue within roughly ten minutes once both CNAMEs resolve (retrying hourly on misses); confirm by fetching `https://<domain>/`, since `bind_domain` and `list_domains` reflect stored bindings only. Claims are first come, first served, and no tool releases a claim. With the CLI, `ferrite domains suggest <slug>`, `ferrite domains add <domain>`, `ferrite domains check <domain>`, and `ferrite domains list` handle the sequence.
 - Organisation roles configured via `set_member` do not grant a member's personal token MCP access to the organisation's apps; only `members` responds.
 
-## Additions to Ferrite Core: documentation, packages, hosts, parked apps and links
+## Documentation, packages, hosts and app recovery
 
-Ferrite Cloud serves these extra MCP tools beyond upstream Ferrite Core. Check `tools/list` before calling any of them.
+Use `tools/list` to check which operations are available on the connected installation.
 
 - `search_docs {query, limit?}` searches developer docs and support guides; fetch matches with `read_docs {doc: "<id>"}`. Disambiguate colliding developer page IDs with the `developers/<id>` prefix (for example `developers/quickstart`).
 - `list_packages {query?}` and `read_package {name, file?}` inspect published source packages and their guides. Passing `"packages": ["alloy"]` to `code_gate`, `deploy_source`, or `rcs_commit` injects those package files server-side so you do not upload them yourself.
 - `app_host {app}` returns an application's hostname, origin, and auth callback URLs ahead of its first deploy.
 - `describe_services {app}` lists the services attached to the active deployment.
 - `build_status {build_id, wait_s}` accepts `wait_s` from 0 to 50 to long-poll until build state changes.
-- `resume {app}` (upstream: `retry_park {app}`) immediately retries a parked application. Expect `ParkRetryStarted {app, generation}` (follow via `status`), `ParkRetryBlocked {...}` (admission still refuses; check account credit and compute limits), `ParkedMutationRefused {...}` (retry already pending), or `Error` (app is not parked). Apps stopped by a zero balance are not parked (`troubleshooting.md`, "The app stopped serving").
+- `resume {app}` (upstream: `retry_park {app}`) immediately retries a parked application. Expect `ParkRetryStarted {app, generation}` (follow via `status`), `ParkRetryBlocked {...}` (admission still refuses; check account credit and compute limits), `ParkedMutationRefused {...}` (retry already pending), or `Error` (app is not parked). Apps stopped by a zero balance are not parked ([resume a paused application](troubleshooting.md#resume-a-paused-application)).
 - Replies referencing an app, build, or account include dashboard `links` inside the top-level object. Hand those exact links to the user instead of assembling URLs manually.
 
 ## Credentials

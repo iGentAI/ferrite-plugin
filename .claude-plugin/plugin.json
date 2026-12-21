@@ -1,7 +1,7 @@
 {
   "name": "ferrite",
   "version": "0.1.57",
-  "description": "Production hosting built for coding agents. Your agent builds, tests, and deploys full-stack Ferrite applications that run inside declared capability boundaries, serve people and AI assistants from one handler, and stay within a prepaid balance quoted upfront.",
+  "description": "Build and deploy production apps with your coding agent. Let customers use your product on the web and through their AI assistants with the same permissions.",
   "author": {
     "name": "iGent AI",
     "url": "https://ferrite.cloud/"

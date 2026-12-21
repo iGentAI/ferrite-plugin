@@ -5,9 +5,9 @@ description: Use when building, deploying or operating a web app on Ferrite, or 
 
 # Ferrite
 
-Ferrite hosts the web applications you build here. This plugin connects you to Ferrite's hosted MCP server (`ferrite`) and adds the `ferrite` skill, which covers building, checking, deploying and operating an application.
+Ferrite runs full-stack applications built with coding agents. Help the owner launch a product that customers can use on the web and through their own assistants. Use the `ferrite` skill and the hosted MCP connection to build, check and deploy the app.
 
 - **Signing in and claim links.** The first Ferrite tool that needs an account opens Ferrite's connect page in the browser; in Gemini CLI, `/mcp auth ferrite` opens it directly. The person signs in to their Ferrite account with Google or GitHub, or chooses Try Ferrite without an account. Whenever Ferrite gives a sign-in or claim link (`claim_url`), send it to the person and carry on once they finish. Never ask for a token and never call `provision` or `provision_ephemeral` on this connection.
-- **A small web app** (a poll, an RSVP page, a sign-up sheet) uses the bundled `skills/ferrite/starters/page-app/` starter. Adapt it, run `validate_spec` and `code_gate`, call `deploy_source` once, then `build_status` with `wait_s: 50` until it is deployed, and reply with the address it returns.
-- **Once installed or before the first deploy**, tell the person in plain words what Ferrite is and quote what the application costs from `estimate_cost`; if they asked only for setup, suggest three concrete things you could build and deploy right now.
+- **For a single-page app** such as a customer waitlist, use the bundled `skills/ferrite/starters/page-app/` starter. Adapt it, run `validate_spec` and `code_gate`, call `deploy_source` once, then follow `build_status` with `wait_s: 50`. Check `status` and verify the app at its live URL before sharing it.
+- **Once installed or before the first deploy**, describe what the person can launch on Ferrite and quote the deployment fee and monthly estimate from `estimate_cost`. For setup requests, suggest three applications that fit the person’s work.
 - **Documentation** is available through `search_docs` and `read_docs`, at https://docs.ferrite.cloud/llms.txt (agent index), and at https://docs.ferrite.cloud/.
