@@ -10,7 +10,7 @@
 //! `call_tool`, so people and assistants keep seeing the same app.
 //!
 //! `GET /` renders the page; `POST /vote` with `choice=<id>` records a vote
-//! (once per request, by its idempotency key) and redirects back to `/`.
+//! (at most once per idempotency key) and redirects back to `/`.
 //! Store API used here: `get(key)`, `add(key, n)` (atomic counter),
 //! `put_if_version(key, value, None)` (create-if-absent). Escape any text a
 //! visitor typed with `escape` before putting it in HTML.
@@ -22,7 +22,7 @@ use ferrite_app::serde_json::{self, json, Value};
 use ferrite_app::{app_main, rt, AppContext, FerriteApp, IngressReply, IngressRequest};
 
 const TITLE: &str = "Team poll";
-const QUESTION: &str = "What should Claude build next?";
+const QUESTION: &str = "What should we build next?";
 const OPTIONS: [(&str, &str); 4] = [
     ("game", "A browser game"),
     ("devtool", "A developer tool"),
@@ -121,8 +121,8 @@ fn request_key(req: &IngressRequest) -> String {
     ferrite_app::crypto::hex(&ferrite_app::crypto::sha256(named.as_bytes()))
 }
 
-/// Counts one vote for `id`, once per request: delivery is at least once, so
-/// the request is recorded first.
+/// Counts one vote for `id`, at most once per idempotency key: delivery is at
+/// least once, so the key is recorded first.
 async fn record(votes: &mut StoreClusterClient, id: &str, request: &str) -> std::io::Result<()> {
     let seen = format!("seen/{request}");
     if votes.put_if_version(seen.as_bytes(), b"1", None).await?.is_ok() {
@@ -155,7 +155,7 @@ fn llms() -> String {
         options.push_str(&format!("- `{id}`: {label}\n"));
     }
     format!(
-        "# {TITLE}\n\n> {QUESTION} A live poll: anyone can vote once per request and see the results.\n\n\
+        "# {TITLE}\n\n> {QUESTION} A live poll: anyone can vote and see the results. A vote counts at most once per idempotency key.\n\n\
 ## Options\n\n{options}\n## Operations\n\n\
 - Read the results: `GET /api/results` returns the question, each option's votes and the total.\n\
 - Vote: `POST /api/vote` with the JSON body `{{\"choice\": \"<option id>\"}}` returns the new results.\n\n\
@@ -305,7 +305,7 @@ fn render(counts: &[u64; 4]) -> String {
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{QUESTION}</title>\
 <link rel=\"alternate\" type=\"text/markdown\" href=\"/llms.txt\"><style>{CSS}</style></head><body><main>\
-<section class=\"card\"><h1>{QUESTION}</h1><p class=\"muted\">Pick one. Results update as votes come in.</p>\
+<section class=\"card\"><h1>{QUESTION}</h1><p class=\"muted\">Choose an option to vote and see the latest results.</p>\
 <form method=\"post\" action=\"/vote\" class=\"grid\">{buttons}</form></section>\
 <section class=\"card\"><div class=\"head\"><h2>Results</h2><span class=\"badge\">{total} {noun}</span></div>{bars}</section>\
 </main></body></html>"

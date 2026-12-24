@@ -1,18 +1,25 @@
-# Ferrite for coding agents
+# Ferrite plugin for coding agents
 
-Build a product with your coding agent and put it in front of customers on the web and in their AI assistants.
+This plugin connects a coding agent to Ferrite, the cloud for software written with AI agents. It configures Ferrite's hosted MCP server and adds the `ferrite` skill. When the agent has a shell, the skill installs a checksum-verified CLI, so that it can scaffold, test and deploy a Rust application from your workspace.
 
-Ask your agent to launch a booking service for your studio. It can build the schedule, add customer sign-in and deploy the app to a live HTTPS address. When a customer asks their assistant for a place in Saturday’s class, your app can check the same availability and enforce the same cancellation rules as your website.
+- **One manifest.** `ferrite.json` declares an application's data services, routes and outbound destinations. The platform enforces it at run time, so code that needs a new service or destination needs a change to that file, and a reviewer sees it in one place. Secrets are set separately and stay out of the source. Removing a service requires approval of its exact name and the running generation. If another deployment changes that generation, Ferrite requires a new decision.
+- **Consistent clones.** `ferrite fork` runs the deployed version of an application a second time, at its own address, on a snapshot of its database, transactional records, queues, streams and objects at a single timestamp. The snapshot respects cause and effect across services, so one that holds a queue acknowledgement also holds the database write that preceded it. The clone and the original share unchanged data. You can also clone the data as it was up to 14 days back, while every service still retains that moment.
+- **Five data services on one replicated core.** Key-value database, transactions, queues, streams and object storage commit every write to disk on a majority of three replicas, each in its own zone, before they confirm it. Database reads are linearizable by default: in steady state the primary answers in one round trip, without consulting the other replicas. A transaction commits up to 16,384 keys atomically, with version guards. When the SDK retries a write with its request identity, the write is applied at most once and the retry returns the original result. The services' production code is tested in a deterministic simulator that injects partitions, crashes and restarts.
+- **Sizing from requirements.** State requests per second, a latency target and a failure domain in `serves`, and a monthly compute cap in `monthly_nte_usd`. Ferrite derives the instance size once and uses it for the quote, for admission and for the kernel's resource limits. It refuses a load that the cap can't cover before it builds anything.
+- **Pull-based ingress.** The gateway writes each request to a replicated queue, and an instance leases it when it has capacity, so an application opens no inbound port. With `hibernate` set on a route, WebSockets and event streams stay connected at the gateway while the application is scaled to zero, and the next message starts an instance.
+- **Verified builds.** The source gate parses every file to a syntax tree and admits safe Rust with one dependency, the SDK. Ferrite compiles it offline in an isolated builder and checks the result against its digest before every start. Shared packages arrive as source from a signed registry index, which the CLI verifies before it writes a file. A deployment is a durable task, so an agent that loses its connection reconnects and follows the same build.
+- **Isolated instances.** Each instance has an unprivileged identity, a read-only root, a system-call filter and no routed network interface. It reaches its data services with capability tokens scoped to its own resources. Each token carries two signatures, Ed25519 and ML-DSA-87, and both must verify.
+- **MCP for your product.** The `agent-ready` package serves the application's own operations to assistants over MCP, through the same handlers and access rules as its HTTP API.
 
-Ferrite runs your application, stores its data and manages deployments. You control which resources and external services the app can reach in `ferrite.json`. Your agent can show you that file and quote the cost before you ship.
+High availability, autoscaling, zero-downtime releases and custom domains are included.
 
 ## Install
 
-Install Ferrite in your coding agent below. If your client supports remote MCP directly, connect to `https://mcp.ferrite.cloud/mcp`. The first tool that needs an account opens Ferrite’s connect page in your browser. Sign in to your existing account or choose **Try Ferrite without an account**.
+Choose your client below. The first tool call that needs an account opens Ferrite's connect page in the browser. Sign in there, or choose **Try Ferrite without an account**. Any client that supports remote MCP can also connect directly to `https://mcp.ferrite.cloud/mcp`.
 
 ### Install the skills separately
 
-With skills.sh, run `npx skills add iGentAI/ferrite-plugin --skill ferrite rsx-app-development`. Choose `ferrite` for building and deploying apps or `rsx-app-development` for server-rendered Rust pages and actions. To install just one, include only its name after `--skill`. Connect the hosted MCP server separately.
+With skills.sh, run `npx skills add iGentAI/ferrite-plugin --skill ferrite rsx-app-development`. Choose `ferrite` for building and deploying apps or `rsx-app-development` for server-rendered Rust pages and actions. To install just one, include only its name after `--skill`. Then connect the hosted MCP server at `https://mcp.ferrite.cloud/mcp`.
 
 ### Claude Code (app or terminal)
 
@@ -31,7 +38,7 @@ claude plugin marketplace add iGentAI/ferrite-plugin && claude plugin install fe
 
 ### claude.ai and the Claude desktop app
 
-Open **Customize > Plugins**, choose **Add > Add marketplace**, enter `iGentAI/ferrite-plugin` and add Ferrite. Then open the plugin's **Connectors** tab and connect Ferrite. To use Ferrite without the skill, add `https://mcp.ferrite.cloud/mcp` as a custom connector under **Customize > Connectors**.
+Open **Customize > Plugins**, choose **Add > Add marketplace**, enter `iGentAI/ferrite-plugin` and add Ferrite. Then open the plugin's **Connectors** tab and connect Ferrite. To connect the tools on their own, add `https://mcp.ferrite.cloud/mcp` as a custom connector under **Customize > Connectors**.
 
 ### Codex (desktop app or CLI)
 
@@ -103,40 +110,48 @@ cline mcp add ferrite https://mcp.ferrite.cloud/mcp --transport http --yes
 
 ### Any other agent
 
-Add `https://mcp.ferrite.cloud/mcp` as a remote MCP server (Streamable HTTP, with OAuth sign-in in the browser). You can also paste this prompt directly into any coding agent:
+Add `https://mcp.ferrite.cloud/mcp` as a remote MCP server (Streamable HTTP, with OAuth sign-in in the browser), or give the agent this prompt:
 
 ```text
-Connect Ferrite (https://mcp.ferrite.cloud/mcp) as a remote MCP server to start a $5, 48-hour trial (no card required). Once connected, verify the account with a read-only check, briefly explain in plain words what Ferrite does, why apps on it are safe by construction and ready for AI assistants, and what one costs a month. Then suggest three concrete things you could build and deploy for me right now and ask which to try.
+Connect Ferrite (https://mcp.ferrite.cloud/mcp) as a remote MCP server and start a trial ($5 of credit, 48 hours, no card). Build an order API with an idempotent checkout and a background worker. Before you deploy, show me the manifest, the outbound destinations and the estimated monthly cost.
 Docs: https://docs.ferrite.cloud/llms.txt
 ```
 
-## Your first prompt
+## First deployment
 
-Ask your agent to build the first version of a product you can use.
+With Ferrite connected, describe the application and ask to see its permissions and cost before the release:
 
 ```text
-Build a booking service for my pottery studio. Show the next four classes and the seats left in each. Let signed-in customers book or cancel on the website or through their assistant. Make sure two people can’t book the last seat. Show me the estimated cost and a preview before we go live.
+Verify my Ferrite account with a read-only call. Build an order API with an idempotent checkout and a background worker. Before you deploy, show me the manifest, the outbound destinations and the estimated monthly cost.
 ```
 
-[Build your first app](https://docs.ferrite.cloud/developers/quickstart/) or give your agent the [documentation index](https://docs.ferrite.cloud/llms.txt).
+Then test a change against a consistent copy of the running application:
+
+```text
+Clone the order API with its data. On the clone, add partial refunds, run the migration and show me the result before you change the original.
+```
+
+Two agents can work on the same production application at once, each on its own clone. Each one changes the schema, processes queued work and tests a release against its own data while the original serves traffic, and you review both changes by their manifests and quoted costs.
+
+Read the [quickstart](https://docs.ferrite.cloud/developers/quickstart/), or give the agent the [documentation index](https://docs.ferrite.cloud/llms.txt).
 
 ## Accounts and cost
 
-Start with $5 of credit for 48 hours, with no card required. [Claim the trial](https://docs.ferrite.cloud/kb/guide/claim-an-agent-created-account/) before it ends to keep your apps online. Turn it into your own account to keep the remaining credit, or move your apps to an existing account and use its balance.
+A trial includes $5 of credit for 48 hours, with no card required. [Claim the trial](https://docs.ferrite.cloud/kb/guide/claim-an-agent-created-account/) within those 48 hours to keep its applications online. You can turn it into a durable account with the remaining credit, or move the applications to an account you already have and use its balance.
 
-A small always-on app costs about $8 a month. You pay for usage from a prepaid balance, with no plan or seat fees. Ask your agent for the deployment fee and monthly estimate before you ship. [See pricing](https://ferrite.cloud/pricing) and [manage your balance](https://docs.ferrite.cloud/kb/guide/usage-and-credits/#when-the-balance-runs-out).
+A small always-on service costs about $8 a month. Usage is charged to a prepaid balance, with no plan or seat fees, and the agent quotes the deployment fee and monthly estimate before a release. See [pricing](https://ferrite.cloud/pricing) and [how the balance works](https://docs.ferrite.cloud/kb/guide/usage-and-credits/#when-the-balance-runs-out).
 
 ## What this plugin runs, sends and fetches
 
-- **Hosted MCP.** Ferrite MCP (`https://mcp.ferrite.cloud/mcp`), operated by iGent AI, receives the files, application specifications and requests needed to check code, deploy apps and read logs. Your browser opens `mcp.ferrite.cloud` for sign-in with Google or GitHub or to start a trial. The connection reaches the one account you choose. You can end it in the [Dashboard](https://dashboard.ferrite.cloud/).
-- **Ferrite CLI.** When your agent has a shell, it uses the CLI to develop and test your app locally. If the CLI is missing or too old, the skill tells the agent to run `skills/ferrite/scripts/install-cli.sh` and tell you it did. Your agent’s permission settings determine whether it asks first. The script downloads your platform’s archive from `https://downloads.ferrite.cloud/releases/<version>/`, checks its SHA-256 against `skills/ferrite/scripts/SHA256SUMS` and installs the CLI in `~/.local/bin` without root. `skills/ferrite/scripts/check-cli.sh` checks the installed version. `skills/ferrite/scripts/uninstall-cli.sh` removes the installation.
-- **Local setup.** The hosted plugin has no hooks, starts nothing automatically and reads no credentials from your environment. It connects only to Ferrite hosts. For clients that use a local bridge, the [CLI installer](https://downloads.ferrite.cloud/install.sh) uses the bridge in `mcp/` and setup code in `artifacts/`. See [local installation](stdio/README.md) for how it shares your CLI login.
+- **Hosted MCP.** Ferrite MCP (`https://mcp.ferrite.cloud/mcp`), operated by iGent AI, receives the files, application specifications and requests needed to check code, deploy apps and read logs. Your browser opens `mcp.ferrite.cloud` for sign-in with Google or GitHub or to start a trial. The connection reaches the one account you choose, and you can end it at any time in the [Dashboard](https://dashboard.ferrite.cloud/).
+- **Ferrite CLI.** When your agent has a shell, it uses the CLI to develop and test your app locally. When your computer needs the CLI or a newer version, the skill instructs the agent to run `skills/ferrite/scripts/install-cli.sh` and report it. The agent's permission settings decide whether it asks first. The script downloads your platform’s archive from `https://downloads.ferrite.cloud/releases/<version>/`, checks its SHA-256 against `skills/ferrite/scripts/SHA256SUMS` and installs the CLI in `~/.local/bin` without root. `skills/ferrite/scripts/check-cli.sh` checks the installed version. `skills/ferrite/scripts/uninstall-cli.sh` removes the installation.
+- **Local setup.** The hosted plugin runs when you ask for it, connects only to Ferrite hosts and leaves the credentials in your environment alone. It installs no hooks and no background processes. For clients that use a local bridge, the [CLI installer](https://downloads.ferrite.cloud/install.sh) uses the bridge in `mcp/` and setup code in `artifacts/`. See [local installation](stdio/README.md) for how it shares your CLI login.
 
-Ferrite's terms of service are at `https://ferrite.cloud/terms`, and its privacy policy at `https://ferrite.cloud/privacy` details what is recorded for visits and accounts. Developer documentation lives at `https://docs.ferrite.cloud`, and the dashboard at `https://dashboard.ferrite.cloud`.
+Ferrite’s [terms of service](https://ferrite.cloud/terms) cover [acceptable use](https://ferrite.cloud/terms#3-what-you-may-run) and [billing and prepaid refunds](https://ferrite.cloud/terms#6-prices-and-payment). The [privacy policy](https://ferrite.cloud/privacy) explains what is recorded for visits and accounts. Developer documentation lives at `https://docs.ferrite.cloud`, and the dashboard at `https://dashboard.ferrite.cloud`.
 
 ## Licence
 
-The plugin's files are MIT-licensed; see `LICENSE`. The hosted Ferrite platform is proprietary and not open source.
+The plugin's files are MIT-licensed; see `LICENSE`. The hosted Ferrite platform is proprietary.
 
 ## Support
 

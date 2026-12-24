@@ -4,12 +4,12 @@
     "name": "iGent AI",
     "url": "https://ferrite.cloud/"
   },
-  "description": "Build, deploy and run full-stack web apps from the conversation.",
+  "description": "The cloud for software written with AI agents. Build, deploy, clone and operate Rust applications with databases, transactions, queues, streams and object storage through the Ferrite CLI and MCP server.",
   "plugins": [
     {
       "name": "ferrite",
       "source": "./",
-      "description": "Build and deploy production apps with your coding agent. Let customers use your product on the web and through their AI assistants with the same permissions."
+      "description": "The cloud for software written with AI agents. Build, deploy, clone and operate Rust applications with databases, transactions, queues, streams and object storage through the Ferrite CLI and MCP server."
     }
   ]
 }

@@ -3,12 +3,12 @@
   "name": "ferrite",
   "displayName": "Ferrite",
   "version": "0.1.57",
-  "description": "Build and deploy production apps with your coding agent. Let customers use your product on the web and through their AI assistants with the same permissions.",
+  "description": "The cloud for software written with AI agents. Build, deploy, clone and operate Rust applications with databases, transactions, queues, streams and object storage through the Ferrite CLI and MCP server.",
   "logo": "assets/icon-512.png",
   "suggestedPrompts": [
-    "Build a class booking site and show the cost before launch",
-    "Let customers check order status with their AI assistant",
-    "Add a waiting list to my booking app and preview the change"
+    "Build an order API with an idempotent checkout and a background worker. Show me the manifest and monthly cost first.",
+    "Clone my production app with its data and rehearse this migration on the clone.",
+    "Compare traffic, errors and cost before and after our last release."
   ],
   "author": {
     "name": "iGent AI",

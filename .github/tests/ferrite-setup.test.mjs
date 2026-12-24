@@ -293,13 +293,39 @@ test("keeps a stored login that could not be checked, and starts no trial", { sk
   assert.deepEqual(logins(), []);
 });
 
-test("starts a trial over a login the platform does not know, and says where the old one is", { skip }, async () => {
+test("starts no trial over a login the platform does not know, and connects the agents all the same", { skip }, async () => {
   const where = fixture();
   const logins = storedLogin(where);
-  const result = await setup(where, ["--bundled-cli"], { FERRITE_BASE_DOMAIN: "example.test", FAKE_FERRITE_ACCOUNT: "unknown" });
+  const credentials = path.join(where.home, ".config", "ferrite", "credentials.toml");
+  const before = fs.readFileSync(credentials, "utf8");
+  const result = await setup(where, ["--bundled-cli"], {
+    FERRITE_BASE_DOMAIN: "example.test",
+    FAKE_FERRITE_ACCOUNT: "unknown",
+    FERRITE_SETUP_CLIENTS: "opencode",
+    PATH: fakeClients(where, ["opencode"]),
+  });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(logins(), ["login --endpoint https://mcp.example.test/mcp --ephemeral"]);
-  assert.match(result.stdout, /not known to https:\/\/mcp\.example\.test\/mcp, so setup started a new trial; the previous login was kept at \/backup\/credentials/);
+  assert.deepEqual(logins(), []);
+  assert.equal(fs.readFileSync(credentials, "utf8"), before);
+  assert.match(result.stdout, /It was kept, and no trial was started\. Run `ferrite login --sign-in`/);
+  assert.doesNotMatch(result.stdout, /--ephemeral|Shared account/);
+  assert.equal(receipt(where).clients.length, 1);
+});
+
+test("says that it starts a trial before it does, on a computer without a login", { skip }, async () => {
+  const where = fixture();
+  const started = await setup(where, ["--bundled-cli"], { FERRITE_BASE_DOMAIN: "example.test" });
+  assert.equal(started.status, 0, started.stderr);
+  assert.match(started.stdout, /has no Ferrite login, so setup starts a trial account now/);
+  assert.match(started.stdout, /Shared account: acct_fake/);
+  // Said before: it is there although the trial then fails.
+  const refused = fixture();
+  const cli = path.join(refused.base, "installed-ferrite");
+  fs.writeFileSync(cli, "#!/bin/sh\ncase \"$1\" in --version) echo 'ferrite 4.5.6' ;; login) echo 'no more trials today' >&2; exit 1 ;; esac\n", { mode: 0o755 });
+  const failed = await setup(refused, [], { FERRITE_BASE_DOMAIN: "example.test", FERRITE_SETUP_INSTALLED_CLI: cli });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /so setup starts a trial account now/);
+  assert.match(failed.stderr, /no more trials today/);
 });
 
 test("edits linked settings where they are and leaves the links", { skip }, async () => {

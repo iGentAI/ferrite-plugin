@@ -613,8 +613,8 @@ function selectedEndpoint() {
   return url.href
 }
 
-// Whether the platform itself says it does not know the stored login, as after
-// a trial expires. Any other failure says nothing about the login.
+// Whether the platform itself says it does not know the stored login. Any other
+// failure says nothing about the login.
 function loginIsUnknown(executable) {
   const read = run(executable, ["account", "--json"], { allowFailure: true })
   try {
@@ -624,8 +624,13 @@ function loginIsUnknown(executable) {
   }
 }
 
+/**
+ * The account the CLI and the agents use, or what the person has to do to get one.
+ * @param {string} executable
+ * @returns {{ account: string } | { next: string }}
+ */
 function ensureLogin(executable) {
-  if (args.has("--skip-login")) return null
+  if (args.has("--skip-login")) return { next: "Login skipped; run ferrite login --ephemeral before using cloud tools." }
   const ENDPOINT = selectedEndpoint()
   if (storedEndpoint() && endpointKey(storedEndpoint()) !== endpointKey(ENDPOINT)) {
     throw new Error("The existing login belongs to another instance. It was preserved; select the intended account explicitly before setup.")
@@ -633,19 +638,21 @@ function ensureLogin(executable) {
   let account
   if (endpointKey(storedEndpoint()) === endpointKey(ENDPOINT)) {
     account = run(executable, ["account"], { allowFailure: true })
-    if (account.status !== 0 && !loginIsUnknown(executable)) {
+    // The account may still exist although this login does not reach it. A trial would put the CLI and the
+    // agents in a new, empty one.
+    if (account.status !== 0 && loginIsUnknown(executable)) {
+      return { next: "Ferrite does not know the login stored on this computer. It was kept, and no trial was started. Run `ferrite login --sign-in` to sign in to your account." }
+    }
+    if (account.status !== 0) {
       const detail = account.stderr.trim() || account.stdout.trim() || "no reason given"
       throw new Error(`the stored login could not be checked (${detail}). It was kept, and no trial was started. Run setup again, or use --skip-login to finish without checking it.`)
     }
   }
-  if (account?.status !== 0) {
+  if (!account) {
+    process.stdout.write("This computer has no Ferrite login, so setup starts a trial account now. If you already have an account, run `ferrite login --sign-in --replace` afterwards.\n")
     const login = run(executable, ["login", "--endpoint", ENDPOINT, "--ephemeral"], { allowFailure: true })
     if (login.status !== 0) {
       throw new Error(login.stderr.trim() || "Ferrite login failed")
-    }
-    if (account) {
-      const kept = login.stdout.split("\n").find((line) => line.startsWith("the previous login was kept at "))
-      process.stdout.write(`! The stored login is not known to ${ENDPOINT}, so setup started a new trial${kept ? `; ${kept.trim()}` : ""}.\n`)
     }
     account = run(executable, ["account"], { allowFailure: true })
   }
@@ -655,10 +662,10 @@ function ensureLogin(executable) {
   const output = account.stdout.trim()
   try {
     const payload = JSON.parse(output)
-    return payload?.Account?.id || payload?.account?.id || "verified"
+    return { account: payload?.Account?.id || payload?.account?.id || "verified" }
   } catch {
     // `ferrite account` prints `account: <id>`; the summary line adds its own label.
-    return (output.split("\n")[0] || "verified").replace(/^account:\s*/, "")
+    return { account: (output.split("\n")[0] || "verified").replace(/^account:\s*/, "") }
   }
 }
 
@@ -684,7 +691,7 @@ try {
   }
   const bridge = installBridge()
   const result = configureClients(bridge)
-  const account = ensureLogin(executable)
+  const login = ensureLogin(executable)
 
   const receiptFile = path.join(home, ".config", "ferrite", "setup.json")
   atomicWrite(receiptFile, `${JSON.stringify({
@@ -704,8 +711,7 @@ try {
   } else {
     process.stdout.write("! No supported coding-agent command was detected; the Ferrite CLI is ready.\n")
   }
-  if (account) process.stdout.write(`✓ Shared account: ${account}\n`)
-  else process.stdout.write("! Login skipped; run ferrite login --ephemeral before using cloud tools.\n")
+  process.stdout.write("account" in login ? `✓ Shared account: ${login.account}\n` : `! ${login.next}\n`)
   if (needsPath) {
     process.stdout.write(profile
       ? `✓ ${profile} puts ${binDir} on your PATH; open a new terminal before running ferrite.\n`
