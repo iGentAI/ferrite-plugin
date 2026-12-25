@@ -3,7 +3,7 @@
   "name": "cloud.ferrite/ferrite",
   "title": "Ferrite",
   "description": "Build, deploy and clone Rust apps with a database, queues, streams and object storage over MCP.",
-  "version": "0.1.57",
+  "version": "0.1.61",
   "websiteUrl": "https://ferrite.cloud/",
   "repository": {
     "url": "https://github.com/iGentAI/ferrite-plugin",

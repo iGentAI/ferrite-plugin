@@ -1,7 +1,7 @@
 {
   "name": "ferrite",
   "description": "The cloud for software written with AI agents. Build, deploy, clone and operate Rust applications with databases, transactions, queues, streams and object storage through the Ferrite CLI and MCP server.",
-  "version": "0.1.57",
+  "version": "0.1.61",
   "author": {
     "name": "iGent AI"
   },

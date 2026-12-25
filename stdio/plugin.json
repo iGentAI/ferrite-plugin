@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ferrite",
-  "version": "0.1.57",
+  "version": "0.1.61",
   "description": "The cloud for software written with AI agents. Build, deploy, clone and operate Rust applications with databases, transactions, queues, streams and object storage through the Ferrite CLI and MCP server.",
   "author": {
     "name": "iGent AI"
