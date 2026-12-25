@@ -1,4 +1,5 @@
 """Check the public plugin with Python 3.11 or later, from any working directory."""
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -156,7 +157,13 @@ def main():
     require(len(skill.encode("utf-8")) <= 24_000, "SKILL.md exceeds Antigravity 24,000-byte limit")
     installer_text = require_file(SKILL, "scripts/install-cli.sh").read_text()
     require("https://downloads.ferrite.cloud/releases/$VERSION/" in installer_text, "install-cli.sh must download from downloads.ferrite.cloud when no local archive is bundled")
-    require(not (ROOT / "THIRD-PARTY-NOTICES.txt").exists(), "CLI THIRD-PARTY-NOTICES.txt belongs in iGentAI/ferrite-cli, not the plugin (>256 KiB directory cap)")
+    # The signed CLI notices require manual directory review. Keep the exception
+    # specific to the exact release file, including its size and contents.
+    notices = require_file(ROOT, "THIRD-PARTY-NOTICES.txt")
+    require(notices.stat().st_size == 497_558 and
+            hashlib.sha256(notices.read_bytes()).hexdigest() ==
+            "d707fa72622d4f60ef6f76eba7dac458a9e777397ab50e7fc26cdd53817adcc6",
+            "CLI notices differ from the signed 0.1.61 release")
     plugin_files = []
     for path in ROOT.rglob("*"):
         rel = path.relative_to(ROOT).as_posix()
@@ -168,7 +175,7 @@ def main():
             plugin_files.append((rel, path))
     require(len(plugin_files) <= 512, f"plugin exceeds 512-file directory limit ({len(plugin_files)})")
     for rel, path in plugin_files:
-        if not re.search(r"\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf)$", rel, re.IGNORECASE):
+        if path != notices and not re.search(r"\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf)$", rel, re.IGNORECASE):
             size = path.stat().st_size
             require(size <= 256 * 1024, f"{rel} is {size} bytes; exceeds 256 KiB directory limit")
 

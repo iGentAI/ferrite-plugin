@@ -20,9 +20,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const UNLISTED = new Map([
   ["auth", "retired; the prose sends readers to `ferrite add auth`"],
   ["agent", "retired; the prose says not to run it"],
-  ["metrics", "not in CLI 0.1.57; the prose says to look in the help first"],
-  ["traces", "not in CLI 0.1.57; the prose says to look in the help first"],
-  ["mcp stats", "not in CLI 0.1.57; the prose says to look in the help first"],
 ]);
 
 /** @returns {{ file: string, text: string }[]} */
