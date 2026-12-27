@@ -17,10 +17,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Commands the prose cites although the CLI does not list them. Each says why.
 // The check fails when the CLI lists one or no document cites it, so an entry
 // cannot outlive its reason.
-const UNLISTED = new Map([
-  ["auth", "retired; the prose sends readers to `ferrite add auth`"],
-  ["agent", "retired; the prose says not to run it"],
-]);
+/** @type {Map<string, string>} */
+const UNLISTED = new Map();
 
 /** @returns {{ file: string, text: string }[]} */
 function documents() {
