@@ -116,7 +116,7 @@ def main():
 
     require(document(".claude-plugin/marketplace.json")["plugins"][0]["source"] == "./", "Claude marketplace root")
     require(document(".agents/plugins/marketplace.json")["plugins"][0]["source"] == {"source": "local", "path": "./"}, "Codex marketplace root")
-    for path, key, transport in (("mcp.json", "url", "streamable-http"), (".mcp.json", "url", "http"), ("mcp_config.json", "serverUrl", None), ("gemini-extension.json", "url", "http")):
+    for path, key, transport in (("mcp.json", "url", "streamable-http"), (".mcp.json", "url", "http"), ("mcp_config.json", "url", None), ("gemini-extension.json", "url", "http")):
         expected = {key: ENDPOINT}
         if transport:
             expected["type"] = transport

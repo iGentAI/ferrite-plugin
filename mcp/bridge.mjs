@@ -27,8 +27,8 @@ const managedAuthCapabilities = new Map();
 const managedAuthCapabilityGenerations = new Map();
 const rcsSpecs = new Map();
 /// What each endpoint's own `tools/list` offers, so the bridge negotiates the
-/// deployment tool instead of assuming one (a fleet older than Core 0ddcd109
-/// has only `deploy_source`; a fleet whose source lifecycle is active accepts
+/// deployment tool instead of assuming one (some fleets
+/// offer only `deploy_source`; one whose source lifecycle is active accepts
 /// only `create_source`/`update_source`).
 const TOOL_CATALOG_TTL_MS = 300_000;
 const toolCatalogs = new Map();
@@ -319,14 +319,14 @@ Data and primitives:
 - \`sha256-hmac\` (mount \`crypto\`) — SHA-256 and HMAC-SHA-256 over \`ferrite_app::crypto\`, validated against the NIST and RFC 4231 vectors.`;
 
 // THE one canonical managed-auth intent — differential-tested by CORE-C
-// against the LIVE validator (aicc-core application_violations + the
+// against the LIVE validator (the platform's admission rules + the
 // deploy-front resolver, anti-drift gate test), which echoes this object as
 // corrected_auth on every rejection. Every surface this plugin emits (the
 // focused auth guide, explain_gate's canonicalAuth, preflight's
 // exactCurrentAuth) renders from THIS constant, so the shape cannot drift
 // between surfaces. Replace ONLY application_id with the application name;
 // realm_id stays the LITERAL "generated" (never the app name), routes use
-// version 1 (aicc-core hard-requires it), and the assurance object may be
+// version 1 (admission requires it), and the assurance object may be
 // omitted (serde default) — the explicit form below is wire-canonical.
 const CANONICAL_AUTH = Object.freeze({
   version: 2,
@@ -1251,7 +1251,7 @@ function specPreflightIssues(spec, target) {
   if (!Array.isArray(app.routes) || app.routes.length < 1) {
     issues.push("application.routes must expose at least one API route");
   }
-  // Route rules mirror the LIVE validator (aicc-core application_violations)
+  // Route rules mirror the LIVE validator (the platform's admission rules)
   // exactly — never stricter: prefixes must start with / (the validator has
   // NO trailing-slash rule on application routes; auth routes carry that rule
   // separately), and each kind rides its matching binding kind — content on a

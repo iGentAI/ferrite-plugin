@@ -30,7 +30,7 @@ Record both the attempt ID printed by `ferrite deploy` and any returned build ID
 
 Check `account`, `status {app}` and `notifications` to choose the recovery step.
 
-**Startup failures.** If `status` reports `park_phase` and `park_retry_after_ms`, check `logs` for startup errors, correct the cause and use `resume {app}` (or `retry_park` when listed) to restart. For `ParkRetryBlocked`, resolve the reported credit or capacity issue before retrying.
+**Startup failures.** If `status` reports `park_phase` and `park_retry_after_ms`, check `logs` for startup errors, correct the cause and use `resume {app}` to restart. For `ParkRetryBlocked`, resolve the reported credit or capacity issue before retrying.
 
 **Zero credit.** Open **Usage & billing** in the Dashboard. If card checkout isn't offered there, email support with your account ID. The page also shows the pause deadline, and MCP `billing_portal` returns its link. Ferrite keeps the paused apps and their data for 30 days and then deletes them, so restore funding within that time. To restart automatically, fund at least one day at the resumed rate, with a $1 minimum. Check the app URL once it restarts.
 
@@ -41,7 +41,7 @@ Check `account`, `status {app}` and `notifications` to choose the recovery step.
 HTTP 400 with `-32022` ("Unsupported protocol version") lists the revisions the server supports; have the client use one of them. Confirm the plugin's MCP server URL is exactly
 `https://mcp.ferrite.cloud/mcp`, and do not change the endpoint to a compatibility route. For HTTP 400 with `-32020`, make the `MCP-Protocol-Version` header match `_meta` in the request body.
 
-`-32601 method not found: server/discover` is expected against an older Ferrite installation, and `initialize` serves instead. `-32602 unknown tool or invalid arguments` on `create_source`, `mint_token`, or `auth_capability` confirms you are talking to Ferrite's MCP server; use the tools in `mcp-operations.md`.
+`-32602 unknown tool or invalid arguments` on `create_source`, `mint_token`, or `auth_capability` confirms you are talking to Ferrite's MCP server; use the tools in `mcp-operations.md`.
 
 ## Check the result of an MCP call
 
